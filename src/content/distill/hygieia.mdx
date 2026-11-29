@@ -1,0 +1,22 @@
+---
+title: "price、location、profit 這三個字…"
+description: "price、location、profit 這三個字，在 Apache Ossie 公開的 TPC-DS 語意模型裡，各自指向兩個不同定義。"
+date: "2026-11-30"
+postSlug: "hygieia"
+sourceUrl: "https://github.com/chiang21fcb/hygieia"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DgWA2imk05Q"
+channel: "data-engineering"
+---
+
+price、location、profit 這三個字，在 Apache Ossie 公開的 TPC-DS 語意模型裡，各自指向兩個不同定義。
+
+Hygieia 是一支離線的 Python 命令列工具，不幫你蓋語意層，只檢查已有的那一套。
+
+audit 做靜態診斷，跑九類規則，把 price 對到多個欄位標成紅燈。eval 做兩臂評估，一邊有語意層一邊沒有，比對準確率與靜默錯誤率。rot 模擬退化，塞進五種漂移後重跑 audit。
+
+靜默錯誤率是關鍵：數字是錯的，卻沒報錯也沒反問，使用者分辨不出來。內附 ecom 範例是手寫答案的模擬示範，無語意層 13/20 正確、7/20 靜默，有語意層 20/20 正確、0/20 靜默。2026-11-06 真跑 80% 對 95%，靜默率 20% 降到 5%，修掉的是營收口徑問題。
+
+它的價值不在漂亮，而在承認語意層會壞，並把壞掉變成可重現的數字。落差通常不是建不起來，是建完沒人守。
+
+挑你最沒信心的那組指標，跑一次 audit，數紅燈。
