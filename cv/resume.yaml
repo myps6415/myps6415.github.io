@@ -103,8 +103,8 @@ skills:
     v: {zh: "Gemini、AI agent、RAG、LLM 評測、中文文字探勘",
         en: "Gemini, AI agents, RAG, LLM evaluation, Chinese text mining"}
   - k: {zh: 開源貢獻, en: Open source}
-    v: {zh: "Apache Airflow #67592、OpenClaw #84890（皆已合併）",
-        en: "Apache Airflow #67592, OpenClaw #84890 (both merged)"}
+    v: {zh: "Apache Airflow（3 個 PR）、OpenClaw #84890（皆已合併）",
+        en: "Apache Airflow (3 PRs), OpenClaw #84890 (all merged)"}
   - k: {zh: 個人專案, en: Side projects}
     v: {zh: "realping.tw（房價資料 API 與 MCP 服務）、bopomofokids.com（注音學習網站）",
         en: "realping.tw (property-price API and MCP service), bopomofokids.com (Zhuyin learning site)"}
