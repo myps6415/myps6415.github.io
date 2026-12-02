@@ -13,7 +13,7 @@ meta:
 <StatRow
   stats={[
     { value: "+47/-9", label: "Final diff (tests only)" },
-    { value: "6 mo", label: "Opened to merged" },
+    { value: "~6 mo", label: "Opened to merged" },
     { value: "0", label: "Production lines in the end" },
   ]}
 />
@@ -36,23 +36,59 @@ message it sent to the supervisor, and left the local task instance without one.
 people actually hit it with: `ShortCircuitOperator`, `BranchPythonOperator`, and
 `BashOperator` with `skip_on_exit_code`.
 
+<Diagram
+  cell={{ w: 176, gy: 56 }}
+  minWidth={680}
+  caption="The skip path wrote the end date only into the outgoing message. The local ti.end_date stayed None, so the gate in finalize() failed and no metric was sent. #75685 sets ti.end_date first and reuses it for the message, so the gate passes and the metric comes back."
+  groups={[
+    { id: "before", title: "Before", col: 0, row: 0, w: 4, h: 2, tone: "bad" },
+    { id: "after", title: "After #75685", col: 0, row: 2, w: 4, h: 2, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "skip1", col: 0, row: 0, mono: true, label: "AirflowSkipException", sub: "task is skipped" },
+    { id: "msg1", col: 1, row: 0, label: "TaskState message", sub: "end_date set, sent to supervisor" },
+    { id: "local1", col: 1, row: 1, tone: "bad", label: "local ti.end_date", sub: "still None" },
+    { id: "fin1", col: 2, row: 1, mono: true, tone: "warn", label: "finalize()", sub: "start_date and end_date? no" },
+    { id: "res1", col: 3, row: 1, tone: "bad", label: "no task.duration" },
+    { id: "skip2", col: 0, row: 2, mono: true, label: "AirflowSkipException", sub: "task is skipped" },
+    { id: "local2", col: 1, row: 2, tone: "ok", label: "local ti.end_date", sub: "= now()" },
+    { id: "msg2", col: 1, row: 3, label: "TaskState message", sub: "end_date = ti.end_date" },
+    { id: "fin2", col: 2, row: 2, mono: true, tone: "ok", label: "finalize()", sub: "start_date and end_date? yes" },
+    { id: "res2", col: 3, row: 2, tone: "ok", label: "task.duration sent" },
+  ]}
+  edges={[
+    { from: "skip1", to: "msg1", label: "written" },
+    { from: "skip1", to: "local1", label: "not set", tone: "bad", dashed: true },
+    { from: "local1", to: "fin1", label: "reads" },
+    { from: "fin1", to: "res1", label: "gate fails", tone: "bad" },
+    { from: "skip2", to: "local2", label: "set first", tone: "ok" },
+    { from: "local2", to: "msg2", label: "same value" },
+    { from: "local2", to: "fin2", label: "reads" },
+    { from: "fin2", to: "res2", tone: "ok" },
+  ]}
+/>
+
 Skipped tasks are a normal part of branching Dags, so a duration dashboard was silently
 leaving out every one of them. The same kind of gap as my
 [first Airflow PR](/blog/airflow-pr67592-queued-duration): nothing errors, a number just
 isn't there.
 
-## Six months, mostly waiting
+## Almost six months, mostly waiting
 
-I opened the PR on June 3: set `ti.end_date` on the skip path, plus a test. ashb retitled
-it the same day, it got the "ready for maintainer review" label, and then it sat.
+<Timeline
+  items={[
+    { time: "2026-06-03", text: "Opened the PR: set ti.end_date on the skip path, plus a test", sub: "ashb retitled it the same day; labelled ready for maintainer review" },
+    { time: "2026-08-13", status: "warn", text: "Triage removed the label over failing CI", sub: "one failure was my test missing the run_type tag; the rest came from a packaging change on main" },
+    { time: "2026-08 – 10", status: "warn", text: "CI stuck at action_required, waiting for approval", sub: "rebased in September to pick up the fix from main, in October to clear a conflict" },
+    { time: "2026-10-27", text: "#75685 merged: sets ti.end_date for listeners", sub: "fixes the metric as a side effect, with no test for it" },
+    { time: "2026-10-28", text: "PR cut down to a task.duration regression test, plus closes #61849" },
+    { time: "2026-11-26", text: "kaxil's review: three comments, all about what the test would catch" },
+    { time: "2026-12-01", text: "Approved and merged" },
+  ]}
+/>
 
-The rest of the summer was mostly CI. In August a triage pass removed the label because of
-failing checks. One failure was mine (my new test expected tags without `run_type`); the
-others came from a packaging change on `main` that broke unrelated jobs and was fixed there
-later. I fixed my test, but as a first-time contributor every push needs a maintainer to
-approve the CI run, and for weeks the workflows just sat at `action_required`. I rebased in
-September to pick up the fix from `main`, and again in October to clear a conflict, asking
-for approval each time.
+As a first-time contributor, every push needs a maintainer to approve the CI run, so most
+of the summer was waiting: fix my own test, rebase, ask for approval again.
 
 ## Someone else's PR, the same line
 
@@ -60,7 +96,7 @@ On October 26 another contributor opened
 [#75685](https://github.com/apache/airflow/pull/75685). It had nothing to do with metrics:
 listeners are handed the task instance after it finishes, and for a skipped task they had no
 way to read its end date. The fix was the same one I had proposed: set `ti.end_date` before
-building the `TaskState` message. ashb merged it the next morning.
+building the `TaskState` message. ashb merged it less than a day later.
 
 <DiffBlock
   header="task-sdk/src/airflow/sdk/execution_time/task_runner.py (from #75685)"
@@ -86,7 +122,7 @@ the skip-path `ti.end_date` line from #75685 and the `[skipped]` case fails, whi
 
 ## Review: check the number, not the call
 
-After another month and a couple of pings, kaxil reviewed it. Three comments, all about
+After another month and two pings, kaxil reviewed it. Three comments, all about
 what the test would and wouldn't catch.
 
 - **Assert the state you think you're testing.** `expected_state` only appeared in the
@@ -113,7 +149,7 @@ backend.timing.assert_any_call(
     f"dag.{ti.dag_id}.{ti.task_id}.duration", 5000.0, tags={"run_type": "manual"}
 )`}</CodeBlock>
 
-He approved the next day, and it was merged on December 1, six months after I opened it,
+He approved the next day, and it was merged on December 1, almost six months after I opened it,
 with no production code left in it.
 
 ## What I'll remember next time

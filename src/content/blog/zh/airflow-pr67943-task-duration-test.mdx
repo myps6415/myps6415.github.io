@@ -13,7 +13,7 @@ meta:
 <StatRow
   stats={[
     { value: "+47/-9", label: "最終 diff（只有測試）" },
-    { value: "6 個月", label: "開 PR 到合併" },
+    { value: "近 6 個月", label: "開 PR 到合併" },
     { value: "0", label: "最後留下的正式程式碼" },
   ]}
 />
@@ -34,27 +34,65 @@ if ti.start_date and ti.end_date:
 [#61849](https://github.com/apache/airflow/issues/61849) 把範圍縮到大家實際會碰到的 operator：
 `ShortCircuitOperator`、`BranchPythonOperator`，以及設了 `skip_on_exit_code` 的 `BashOperator`。
 
+<Diagram
+  cell={{ w: 176, gy: 56 }}
+  minWidth={680}
+  caption="跳過的路徑只把結束時間寫進送出去的訊息，本地的 ti.end_date 一直是 None，finalize() 的條件不成立，metric 就沒送。#75685 改成先設 ti.end_date，訊息再用同一個值，條件成立，metric 回來了。"
+  groups={[
+    { id: "before", title: "修正前", col: 0, row: 0, w: 4, h: 2, tone: "bad" },
+    { id: "after", title: "#75685 之後", col: 0, row: 2, w: 4, h: 2, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "skip1", col: 0, row: 0, mono: true, label: "AirflowSkipException", sub: "task 被跳過" },
+    { id: "msg1", col: 1, row: 0, label: "TaskState 訊息", sub: "end_date 有值，送給 supervisor" },
+    { id: "local1", col: 1, row: 1, tone: "bad", label: "本地 ti.end_date", sub: "還是 None" },
+    { id: "fin1", col: 2, row: 1, mono: true, tone: "warn", label: "finalize()", sub: "start_date and end_date? 否" },
+    { id: "res1", col: 3, row: 1, tone: "bad", label: "不送 task.duration" },
+    { id: "skip2", col: 0, row: 2, mono: true, label: "AirflowSkipException", sub: "task 被跳過" },
+    { id: "local2", col: 1, row: 2, tone: "ok", label: "本地 ti.end_date", sub: "= now()" },
+    { id: "msg2", col: 1, row: 3, label: "TaskState 訊息", sub: "end_date = ti.end_date" },
+    { id: "fin2", col: 2, row: 2, mono: true, tone: "ok", label: "finalize()", sub: "start_date and end_date? 是" },
+    { id: "res2", col: 3, row: 2, tone: "ok", label: "送出 task.duration" },
+  ]}
+  edges={[
+    { from: "skip1", to: "msg1", label: "寫進訊息" },
+    { from: "skip1", to: "local1", label: "沒寫回", tone: "bad", dashed: true },
+    { from: "local1", to: "fin1", label: "讀取" },
+    { from: "fin1", to: "res1", label: "條件不成立", tone: "bad" },
+    { from: "skip2", to: "local2", label: "先設定", tone: "ok" },
+    { from: "local2", to: "msg2", label: "同一個值" },
+    { from: "local2", to: "fin2", label: "讀取" },
+    { from: "fin2", to: "res2", tone: "ok" },
+  ]}
+/>
+
 有分支的 Dag 本來就常有 task 被跳過，等於 duration 的儀表板一直默默少算這些 task。
 跟我[第一個 Airflow PR](/zh/blog/airflow-pr67592-queued-duration) 是同一類問題：
 不會報錯，只是少了一個數字。
 
-## 六個月，大多在等
+## 將近六個月，大多在等
 
-我 6 月 3 日開 PR：在跳過的路徑設好 `ti.end_date`，再加一個測試。ashb 當天幫我改了標題，
-也貼上「ready for maintainer review」的標籤，之後就停在那裡。
+<Timeline
+  items={[
+    { time: "2026-06-03", text: "開 PR：在跳過的路徑設好 ti.end_date，加一個測試", sub: "ashb 當天改了標題，貼上 ready for maintainer review" },
+    { time: "2026-08-13", status: "warn", text: "triage 因為 CI 失敗拿掉標籤", sub: "一個是我的測試少了 run_type tag，其他來自 main 上的打包工具改動" },
+    { time: "2026-08 – 10", status: "warn", text: "CI 卡在 action_required，等 maintainer 核准", sub: "9 月 rebase 帶進 main 的修正，10 月 rebase 解衝突" },
+    { time: "2026-10-27", text: "#75685 合併：為了 listener 設好 ti.end_date", sub: "metric 順帶修好，但沒有測試檢查它" },
+    { time: "2026-10-28", text: "PR 縮成 task.duration 的迴歸測試，加上 closes #61849" },
+    { time: "2026-11-26", text: "kaxil review，三則意見都在問測試抓得到什麼" },
+    { time: "2026-12-01", text: "核准、合併" },
+  ]}
+/>
 
-整個夏天主要在處理 CI。8 月一次 triage 因為檢查失敗把標籤拿掉了。其中一個失敗是我自己的
-（新測試預期的 tag 少了 `run_type`），其他是 `main` 上一個打包工具的改動弄壞了不相干的 job，
-後來在 `main` 修好。我把測試修好了，但第一次貢獻的人每次 push 都要 maintainer 核准才會跑 CI，
-workflow 就這樣卡在 `action_required` 好幾週。9 月我 rebase 一次，把 `main` 上的修正帶進來；
-10 月又 rebase 一次解衝突，每次都再請人核准。
+第一次貢獻的人每次 push 都要 maintainer 核准才會跑 CI，所以夏天大多是在等：
+修好自己的測試、rebase、再請人核准一次。
 
 ## 別人的 PR，改了同一行
 
 10 月 26 日，另一位貢獻者開了 [#75685](https://github.com/apache/airflow/pull/75685)。
 它跟 metric 無關：listener 會在 task 結束後拿到 task instance，但被跳過的 task 讓 listener
 讀不到結束時間。修法跟我提的一樣：先設好 `ti.end_date`，再組 `TaskState` 訊息。
-ashb 隔天早上就合併了。
+ashb 不到一天就合併了。
 
 <DiffBlock
   header="task-sdk/src/airflow/sdk/execution_time/task_runner.py（#75685）"
@@ -78,7 +116,7 @@ metric 順帶修好了。可是 #75685 的測試檢查的是 `ti.end_date` 和 l
 
 ## Review：檢查數字，不是檢查有沒有呼叫
 
-又過了一個月、提醒了幾次之後，kaxil 來 review。三則意見，都在問這個測試抓得到什麼、抓不到什麼。
+又過了一個月、提醒了兩次之後，kaxil 來 review。三則意見，都在問這個測試抓得到什麼、抓不到什麼。
 
 - **斷言你以為在測的那個狀態。** `expected_state` 原本只出現在失敗訊息裡。萬一哪天跳過的
   task 走到失敗的路徑，`[skipped]` 還是會通過，而這個測試存在就是為了跳過的路徑。

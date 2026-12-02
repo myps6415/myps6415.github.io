@@ -32,7 +32,7 @@ shape: nothing errors, the number is just wrong.
 
 ## Why every task wrote to the same series
 
-Airflow sends each metric two ways. The new name carries the details as tags:
+Airflow sends a metric two ways when the registry knows its legacy name. The new name carries the details as tags:
 `ti.awaiting_input` with `dag_id`, `task_id` and `queue`. The legacy name puts them into
 the metric name itself: `ti.awaiting_input.default.my_dag.my_task`. Legacy names aren't
 built from a pattern in code. They're looked up in a metrics registry
@@ -47,6 +47,30 @@ I checked this by recording what a plain StatsD logger actually receives for two
 Before the fix: only `ti.awaiting_input`, with 3.0 overwritten by 1.0. After: the bare name
 plus `ti.awaiting_input.default.dag_a.task_1` and `ti.awaiting_input.default.dag_b.task_2`.
 Backends that keep tags were never affected.
+
+<Diagram
+  cell={{ gy: 56 }}
+  minWidth={600}
+  caption="The same counts, three outcomes. A backend that keeps tags always tells the Dags apart. Plain StatsD before the fix gets one bare name, so Dag B's 1 overwrites Dag A's 3. After the fix it also gets per-task legacy names, and each count has its own series."
+  groups={[
+    { id: "g1", title: "Backend that keeps tags", col: 1, row: 0, w: 2, h: 1.7, tone: "ok" },
+    { id: "g2", title: "Plain StatsD, before", col: 1, row: 1.75, w: 2, h: 1, tone: "bad" },
+    { id: "g3", title: "Plain StatsD, after", col: 1, row: 2.75, w: 2, h: 1.7, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "src", col: 0, row: 1.75, label: "scheduler", sub: "every 30 s: dag_a 3, dag_b 1" },
+    { id: "a1", col: 1, row: 0, w: 2, mono: true, label: "ti.awaiting_input{dag_id=dag_a}", sub: "= 3" },
+    { id: "b1", col: 1, row: 0.7, w: 2, mono: true, label: "ti.awaiting_input{dag_id=dag_b}", sub: "= 1" },
+    { id: "n2", col: 1, row: 1.75, w: 2, mono: true, tone: "bad", label: "ti.awaiting_input", sub: "gets 3, then 1 overwrites it" },
+    { id: "a3", col: 1, row: 2.75, w: 2, mono: true, label: "ti.awaiting_input.default.dag_a.task_1", sub: "= 3" },
+    { id: "b3", col: 1, row: 3.45, w: 2, mono: true, label: "ti.awaiting_input.default.dag_b.task_2", sub: "= 1" },
+  ]}
+  edges={[
+    { from: "src", to: "g1", label: "sent with tags" },
+    { from: "src", to: "n2", label: "tags dropped", tone: "bad" },
+    { from: "src", to: "g3", label: "legacy names too", tone: "ok" },
+  ]}
+/>
 
 ## The fix, and why the check missed it
 
@@ -71,6 +95,27 @@ registry doesn't know. But the scheduler builds this name at run time, `f"ti.{st
 the hook matched that pattern against the existing `ti.*` entries. `ti.scheduled` was in
 the registry, so the pattern counted as covered. The check passed for a reason that had
 nothing to do with `awaiting_input`.
+
+<Diagram
+  cell={{ gy: 22 }}
+  caption="The prek hook matched the dynamic name's pattern, ti.*, against the registry and passed as soon as it found ti.scheduled. ti.awaiting_input had no entry, and nothing ever checked it."
+  groups={[{ id: "reg", title: "metrics registry", col: 2, row: 0, w: 1, h: 5 }]}
+  nodes={[
+    { id: "code", col: 0, row: 1, mono: true, label: 'f"ti.{state}"', sub: "name built at run time" },
+    { id: "hook", col: 1, row: 1, label: "prek hook", sub: "matches ti.* in the registry" },
+    { id: "res", col: 1, row: 3, tone: "warn", label: "Check passes", sub: "awaiting_input never looked at" },
+    { id: "s", col: 2, row: 0, mono: true, tone: "ok", label: "ti.scheduled", sub: "matches ti.*" },
+    { id: "q", col: 2, row: 1, mono: true, label: "ti.queued" },
+    { id: "r", col: 2, row: 2, mono: true, label: "ti.running" },
+    { id: "d", col: 2, row: 3, mono: true, label: "ti.deferred" },
+    { id: "m", col: 2, row: 4, mono: true, tone: "missing", label: "ti.awaiting_input", sub: "no entry" },
+  ]}
+  edges={[
+    { from: "code", to: "hook", label: "name pattern" },
+    { from: "hook", to: "s", label: "one match is enough", tone: "ok" },
+    { from: "hook", to: "res", tone: "warn" },
+  ]}
+/>
 
 ## Review: test the list, not the case
 

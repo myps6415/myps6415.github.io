@@ -31,7 +31,7 @@ Airflow 的 scheduler 每隔一段時間（`[scheduler] ti_metrics_interval`，�
 
 ## 為什麼所有 task 寫進同一條序列
 
-Airflow 每個 metric 會用兩種名稱各送一次。新名稱把細節放在 tag：
+在 registry 裡有舊名稱的 metric，Airflow 會用兩種名稱各送一次。新名稱把細節放在 tag：
 `ti.awaiting_input`，帶 `dag_id`、`task_id`、`queue`。舊名稱（legacy name）則把它們
 寫進名稱本身：`ti.awaiting_input.default.my_dag.my_task`。舊名稱不是程式碼依規則組出來的，
 而是去 metrics registry（`metrics_template.yaml`）查；查不到就不送。
@@ -44,6 +44,30 @@ Dag A 送 3、Dag B 送 1，gauge 顯示 1，值就是最後送到的那個數�
 `ti.awaiting_input`，3.0 被 1.0 蓋掉；修之後，除了這個名稱，還有
 `ti.awaiting_input.default.dag_a.task_1` 和 `ti.awaiting_input.default.dag_b.task_2`。
 會保留 tag 的後端則一直都沒受影響。
+
+<Diagram
+  cell={{ gy: 56 }}
+  minWidth={600}
+  caption="同一份計數的三種結果。保留 tag 的後端一直分得開；一般 StatsD 修正前只有一個名稱，Dag B 的 1 蓋掉 Dag A 的 3；修正後多送依 task 區分的舊名稱，兩個數字各有自己的序列。"
+  groups={[
+    { id: "g1", title: "保留 tag 的後端", col: 1, row: 0, w: 2, h: 1.7, tone: "ok" },
+    { id: "g2", title: "一般 StatsD・修正前", col: 1, row: 1.75, w: 2, h: 1, tone: "bad" },
+    { id: "g3", title: "一般 StatsD・修正後", col: 1, row: 2.75, w: 2, h: 1.7, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "src", col: 0, row: 1.75, label: "scheduler", sub: "每 30 秒：dag_a 3、dag_b 1" },
+    { id: "a1", col: 1, row: 0, w: 2, mono: true, label: "ti.awaiting_input{dag_id=dag_a}", sub: "= 3" },
+    { id: "b1", col: 1, row: 0.7, w: 2, mono: true, label: "ti.awaiting_input{dag_id=dag_b}", sub: "= 1" },
+    { id: "n2", col: 1, row: 1.75, w: 2, mono: true, tone: "bad", label: "ti.awaiting_input", sub: "先收到 3，再被 1 蓋掉，只剩 1" },
+    { id: "a3", col: 1, row: 2.75, w: 2, mono: true, label: "ti.awaiting_input.default.dag_a.task_1", sub: "= 3" },
+    { id: "b3", col: 1, row: 3.45, w: 2, mono: true, label: "ti.awaiting_input.default.dag_b.task_2", sub: "= 1" },
+  ]}
+  edges={[
+    { from: "src", to: "g1", label: "帶 tag 送出" },
+    { from: "src", to: "n2", label: "tag 被丟掉", tone: "bad" },
+    { from: "src", to: "g3", label: "加送舊名稱", tone: "ok" },
+  ]}
+/>
 
 ## 修法，以及檢查為什麼沒抓到
 
@@ -67,6 +91,27 @@ Dag A 送 3、Dag B 送 1，gauge 顯示 1，值就是最後送到的那個數�
 但 scheduler 的名稱是執行時才組出來的 `f"ti.{state}"`，hook 拿這個樣式去比對既有的
 `ti.*` 條目，`ti.scheduled` 在 registry 裡，所以整個樣式就算過了。檢查是通過了，
 但通過的理由跟 `awaiting_input` 一點關係都沒有。
+
+<Diagram
+  cell={{ gy: 22 }}
+  caption="prek hook 拿動態名稱的樣式 ti.* 去比 registry，比到 ti.scheduled 就判定通過。ti.awaiting_input 根本沒有登記，卻從頭到尾沒被檢查到。"
+  groups={[{ id: "reg", title: "metrics registry", col: 2, row: 0, w: 1, h: 5 }]}
+  nodes={[
+    { id: "code", col: 0, row: 1, mono: true, label: 'f"ti.{state}"', sub: "執行時才組出名稱" },
+    { id: "hook", col: 1, row: 1, label: "prek hook", sub: "拿 ti.* 去比 registry" },
+    { id: "res", col: 1, row: 3, tone: "warn", label: "檢查通過", sub: "awaiting_input 沒被看過" },
+    { id: "s", col: 2, row: 0, mono: true, tone: "ok", label: "ti.scheduled", sub: "符合 ti.*" },
+    { id: "q", col: 2, row: 1, mono: true, label: "ti.queued" },
+    { id: "r", col: 2, row: 2, mono: true, label: "ti.running" },
+    { id: "d", col: 2, row: 3, mono: true, label: "ti.deferred" },
+    { id: "m", col: 2, row: 4, mono: true, tone: "missing", label: "ti.awaiting_input", sub: "沒有這筆" },
+  ]}
+  edges={[
+    { from: "code", to: "hook", label: "名稱樣式" },
+    { from: "hook", to: "s", label: "找到一筆就算過", tone: "ok" },
+    { from: "hook", to: "res", tone: "warn" },
+  ]}
+/>
 
 ## Review：測整份清單，不是測這一個
 
