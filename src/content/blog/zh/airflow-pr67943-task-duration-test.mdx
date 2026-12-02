@@ -1,5 +1,5 @@
 ---
-title: "我的 Airflow 修正被別人的 PR 先合了，所以我的 PR 變成測試"
+title: "Airflow 被跳過的 task 少了 task.duration：別人先修好了，我補上測試"
 description: "被跳過的 task 不會送出 task.duration。我 6 月開了修正，10 月另一個 PR 為了別的原因改了同一行。那個 PR 沒有檢查 metric，所以我的 PR 縮成一個迴歸測試；review 又讓這個測試從「有沒有送」改成「送的數字對不對」。"
 tag: "開源貢獻 · 測試"
 date: "2026-12-01"
