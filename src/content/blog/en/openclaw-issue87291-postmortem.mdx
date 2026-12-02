@@ -54,6 +54,31 @@ Real-world numbers from my own deployment on 2026-05-27:
 - Options A/B/C: **never reached**
 - Bot in new session: claimed a different role, asked user to re-paste context
 
+<Diagram
+  cell={{ w: 176, gy: 40 }}
+  minWidth={680}
+  caption="After 15 idle minutes the session is cleared, and the only part of the old conversation carried into the new one is the message being replied to. But it shared a 500-character cap with short fields like sender and message_id, so the 1,800-character message was cut at about character 486. The A/B/C options never made it in, and the bot saw “A” with no idea what it meant."
+  nodes={[
+    { id: "m1", col: 0, row: 0, label: "bot sends a long message", sub: "~1,800 chars, A/B/C at the end" },
+    { id: "m2", col: 1, row: 0, label: "15 minutes idle", sub: "session is cleared" },
+    { id: "m3", col: 2, row: 0, label: "user replies “A”", sub: "to that old message" },
+    { id: "m4", col: 3, row: 0, label: "old message carried over", sub: "as [reply target]" },
+    { id: "m5", col: 3, row: 1, tone: "warn", label: "500-char cap applied", sub: "shared with short fields" },
+    { id: "m6", col: 2, row: 1, tone: "bad", label: "cut at ~486 chars" },
+    { id: "m7", col: 1, row: 1, tone: "missing", label: "A/B/C never included" },
+    { id: "m8", col: 0, row: 1, tone: "bad", label: "bot has amnesia", sub: "asks the user to re-paste" },
+  ]}
+  edges={[
+    { from: "m1", to: "m2" },
+    { from: "m2", to: "m3" },
+    { from: "m3", to: "m4" },
+    { from: "m4", to: "m5" },
+    { from: "m5", to: "m6", tone: "bad" },
+    { from: "m6", to: "m7", tone: "bad" },
+    { from: "m7", to: "m8", tone: "bad" },
+  ]}
+/>
+
 <Callout variant="err" title="Silent failure mode">
   No error. No warning. The bot just loses its memory and the user assumes the model is broken. The most dangerous bugs look like model failures.
 </Callout>
@@ -92,7 +117,7 @@ The proposed fix was simple: split the body cap from the generic field cap.
   ]}
 />
 
-8,000 was chosen deliberately: generous enough for multi-paragraph reasoning plus a mid-sized table, still a hard cap against untrusted-content prompt-budget abuse.
+8,000 was chosen deliberately: generous enough for multi-paragraph reasoning plus a mid-sized table, while still capping how much of the prompt untrusted content can fill.
 
 I ended with: *"Happy to send a PR if direction is acceptable."*
 
@@ -168,5 +193,26 @@ The story didn't end at "PR #87311 opened, adopting the proposed diff." A month 
 - **The actual fix is commit [`3753c5e2c8`](https://github.com/openclaw/openclaw/commit/3753c5e2c8)** (closes #91042) — head+tail truncation at a 2,000-char cap, plus coverage for ReplyChain JSON bodies and Telegram inline ReplyToBody fallback that my own PR didn't touch.
 
 The split-cap direction from the original issue was adopted. The specific 8,000-char prefix-only mechanism was not — and shouldn't have been. Maintainers landed a better variant.
+
+<Diagram
+  cell={{ w: 250, gx: 16, gy: 56 }}
+  minWidth={600}
+  caption="When a message is over the cap, keeping only the prefix drops the end, and here the actionable options were at the end. Raising the cap from 500 to 8,000 only moves the same failure further out. The fix that landed keeps both ends and cuts the middle, at a 2,000-character cap."
+  groups={[
+    { id: "g0", title: "Original message", col: 0, row: 0, w: 3, h: 1 },
+    { id: "g1", title: "Prefix only (my issue's 8,000 chars)", col: 0, row: 1, w: 3, h: 1, tone: "bad" },
+    { id: "g2", title: "Head + tail (what landed, 2,000 chars)", col: 0, row: 2, w: 3, h: 1, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "o1", col: 0, row: 0, label: "opening analysis" },
+    { id: "o2", col: 1, row: 0, label: "middle" },
+    { id: "o3", col: 2, row: 0, label: "end: options A/B/C" },
+    { id: "p1", col: 0, row: 1, tone: "ok", label: "kept" },
+    { id: "p2", col: 1, row: 1, w: 2, tone: "missing", label: "everything past the cap dropped", sub: "the options at the end go with it" },
+    { id: "q1", col: 0, row: 2, tone: "ok", label: "head kept" },
+    { id: "q2", col: 1, row: 2, tone: "muted", label: "middle cut …" },
+    { id: "q3", col: 2, row: 2, tone: "ok", label: "tail kept: A/B/C" },
+  ]}
+/>
 
 This is exactly what "the commit can be anyone's" means in practice. The issue did its job: transferred enough understanding that someone with deeper context on the surrounding paths could land a more complete fix than I would have written.
