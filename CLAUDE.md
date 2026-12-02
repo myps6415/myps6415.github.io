@@ -24,7 +24,7 @@ src/
   components/
     Hero, About, SelectedWork, Writing, Now, Connect, Section, LanguageToggle
     blog/
-      Callout, StatRow, Timeline, Flow, DiffBlock, Lesson, CodeBlock
+      Callout, StatRow, Timeline, Flow, Diagram, DiffBlock, Lesson, CodeBlock
   content.config.ts        # `blog` collection schema (glob loader over src/content/blog)
   content/blog/
     en/<postSlug>.mdx      # EN posts: frontmatter + Markdown + component tags
@@ -144,6 +144,7 @@ Defined in `src/styles/global.css` under `@theme`:
 
 - **MDX content collections** (migrated 2026-06 from per-page `.astro`; the migration + its bugs are the `migrating-to-mdx` post). Posts are `src/content/blog/{en,zh}/<postSlug>.mdx`, rendered by `src/pages/**/blog/[slug].astro`. Gotchas worth remembering: the URL-slug frontmatter key is **`postSlug`** (the bare `slug` is reserved and silently collapses locale pairs); **`remark-cjk-friendly`** in `astro.config.mjs` is required so `**粗體**`/`*斜體*` parse next to CJK characters; smartypants turns straight quotes curly (intended).
 - **Light theme only** for blog components. The original draft postmortem (the standalone HTML that was at repo root) used a dark theme — that was a one-off and has been migrated. Don't reintroduce it.
+- **Diagrams**: `<Diagram nodes groups edges caption />` draws boxes and labelled arrows as inline SVG at build time (grid positions, fractions allowed; `cell={{ w, h, gx, gy }}` tunes spacing — stacked groups need `gy` ≥ 56). Each locale's MDX passes its own text, so one layout serves both languages. Wide diagrams scroll sideways on phones (`minWidth`) instead of shrinking the text. Owner's direction (2026-12): explain mechanisms with diagrams where possible; screenshot both locales before merging.
 - Code blocks have no syntax highlighting (no shiki/prism). If a post really needs it, add a CodeBlock variant — don't change the default.
 
 ## Related repos

@@ -8,6 +8,7 @@ import Callout from "../../components/blog/Callout.astro";
 import DiffBlock from "../../components/blog/DiffBlock.astro";
 import Flow from "../../components/blog/Flow.astro";
 import Timeline from "../../components/blog/Timeline.astro";
+import Diagram from "../../components/blog/Diagram.astro";
 import Lesson from "../../components/blog/Lesson.astro";
 import CodeBlock from "../../components/blog/CodeBlock.astro";
 
@@ -22,7 +23,7 @@ export async function getStaticPaths() {
 const { entry } = Astro.props;
 const { Content } = await render(entry);
 const fm = entry.data;
-const components = { StatRow, Callout, DiffBlock, Flow, Timeline, Lesson, CodeBlock };
+const components = { StatRow, Callout, DiffBlock, Flow, Timeline, Diagram, Lesson, CodeBlock };
 ---
 
 <BlogPost
