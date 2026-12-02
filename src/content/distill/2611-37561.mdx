@@ -1,0 +1,20 @@
+---
+title: "長上下文負載下，被接受的 token 長度最多多出 35.64%，這是 DMTP 的數字"
+description: "長上下文負載下，被接受的 token 長度最多多出 35.64%，這是 DMTP 的數字。"
+date: "2026-12-03"
+postSlug: "2611-37561"
+sourceUrl: "https://arxiv.org/abs/2611.37561"
+sourceName: "arxiv.org"
+threadUrl: "https://www.threads.com/@myps6415/post/DgdvO8JD2jP"
+channel: "data-engineering"
+---
+
+長上下文負載下，被接受的 token 長度最多多出 35.64%，這是 DMTP 的數字。
+
+DMTP 處理 LLM 推論的 speculative decoding。DFlash 這類平行草稿器一次產生多個候選，驗證只能由左往右走：第一個被否決，整塊作廢。原生 MTP 第一個 token 準確率高，延伸多步就是串行延遲。
+
+分工是關鍵：MTP 出手第一個 token，把 hidden state 透過該 token embedding 的輕量殘差注入 DFlash，其餘交給它平行產生。有了第一個 token 當條件，草稿往前挪一步，後面更好猜。
+
+在 Qwen3.6-27B、Qwen3.6-35B-A3B 與 Qwen3.8-Next-120B 的長短上下文基準上，DMTP 都勝過 DFlash 與 DFlash2，服務吞吐量另高 17.10% 到 23.75%。
+
+導入前先量 workload 的長短比例：短上下文或許原生 MTP 就夠，長上下文才值得這層複雜度，省下來的是服務端要付的帳。
