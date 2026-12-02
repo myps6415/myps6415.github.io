@@ -48,6 +48,36 @@ missing the same way (#62019).
 
 So the fix is obvious: send it from `ti_run`. The hard part is deciding when.
 
+<Diagram
+  cell={{ w: 184, gy: 56 }}
+  minWidth={680}
+  caption="In Airflow 2 the worker set the task to RUNNING itself and sent the metric right after. In Airflow 3 the API server changes the state inside ti_run, the old sending code isn't on that path, and the metric disappeared. This PR adds it back in ti_run."
+  groups={[
+    { id: "g2", title: "Airflow 2", col: 0, row: 0, w: 4, h: 1, tone: "ok" },
+    { id: "g3", title: "Airflow 3", col: 0, row: 1, w: 4, h: 1.75 },
+  ]}
+  nodes={[
+    { id: "w2", col: 0, row: 0, label: "worker", sub: "LocalTaskJob" },
+    { id: "s2", col: 1, row: 0, label: "set to RUNNING", sub: "worker writes the DB itself" },
+    { id: "e2", col: 2, row: 0, mono: true, label: "emit_state_change_metric" },
+    { id: "m2", col: 3, row: 0, tone: "ok", label: "task.queued_duration sent" },
+    { id: "w3", col: 0, row: 1, label: "worker", sub: "Task SDK" },
+    { id: "api", col: 1, row: 1, label: "API server", sub: "sets RUNNING in ti_run" },
+    { id: "none", col: 2, row: 1, tone: "missing", label: "nothing sends it" },
+    { id: "fix", col: 2, row: 1.75, tone: "ok", label: "this PR: send in ti_run" },
+    { id: "m3", col: 3, row: 1.75, tone: "ok", label: "task.queued_duration sent" },
+  ]}
+  edges={[
+    { from: "w2", to: "s2", label: "sets state" },
+    { from: "s2", to: "e2", label: "calls" },
+    { from: "e2", to: "m2", tone: "ok" },
+    { from: "w3", to: "api", label: "Execution API" },
+    { from: "api", to: "none", label: "old code not here", tone: "bad", dashed: true },
+    { from: "api", to: "fix", label: "added", tone: "ok" },
+    { from: "fix", to: "m3", tone: "ok" },
+  ]}
+/>
+
 ## The guards in my first version, and how both went away
 
 My first version copied the old logic: only send when `end_date` is empty. In other
@@ -75,6 +105,33 @@ resume and reschedule-mode sensor pokes all count. Only two cases skip it: runs 
 never went through the scheduler's queue (like `dag.test()`, where `queued_dttm` is
 empty), and a duplicate start request from the client.
 
+<Diagram
+  cell={{ w: 184, gx: 116, gy: 22 }}
+  minWidth={680}
+  caption="One sample per queue wait. A first run, a retry, a deferral resume and a reschedule poke all make the scheduler rewrite queued_dttm, and ti_run measures the wait when it sets the task to RUNNING. Runs that never went through the queue, and duplicate requests, are not counted."
+  groups={[
+    { id: "cases", title: "Every way a task queues", col: 0, row: 0, w: 1, h: 4 },
+    { id: "skip", title: "Not counted", col: 2, row: 3.6, w: 2, h: 1 },
+  ]}
+  nodes={[
+    { id: "c1", col: 0, row: 0, label: "first run" },
+    { id: "c2", col: 0, row: 1, label: "retry" },
+    { id: "c3", col: 0, row: 2, label: "deferral resume" },
+    { id: "c4", col: 0, row: 3, label: "reschedule poke" },
+    { id: "q", col: 1, row: 1.5, label: "scheduler queues it", sub: "writes queued_dttm" },
+    { id: "run", col: 2, row: 1.5, mono: true, label: "ti_run", sub: "QUEUED → RUNNING" },
+    { id: "rec", col: 3, row: 1.5, tone: "ok", label: "one sample", sub: "now − queued_dttm" },
+    { id: "s1", col: 2, row: 3.6, mono: true, tone: "muted", label: "dag.test()", sub: "never queued, no queued_dttm" },
+    { id: "s2", col: 3, row: 3.6, tone: "muted", label: "duplicate start request", sub: "client resends the same request" },
+  ]}
+  edges={[
+    { from: "cases", to: "q", label: "queues" },
+    { from: "q", to: "run", label: "worker picks up" },
+    { from: "run", to: "rec", label: "has queued_dttm", tone: "ok" },
+    { from: "run", to: "skip", label: "no queued_dttm, or a duplicate", dashed: true },
+  ]}
+/>
+
 The guard I'd checked and agreed with was a patch on top of the old logic. I asked
 whether the condition was complete. I never asked whether it should exist at all.
 
@@ -84,13 +141,47 @@ kaxil caught two more things I'd missed.
 
 First, the tags should match the sibling metric, `task.scheduled_duration`. Mine didn't,
 so you couldn't slice the two the same way on a dashboard. Adding Dag tags also meant two
-extra lazy loads on every task start, so they're now preloaded only when the metric will
+extra database lookups on every task start, so they're now preloaded only when the metric will
 actually be sent and that setting is on.
 
 Second, the timing. I sent the metric right after the state change, but a few later
 steps can still return a 5xx. The SDK retries a 5xx, the rollback puts the task back in
 QUEUED, and one wait gets counted twice. So it moved to the very end, just before
 `return`:
+
+<Diagram
+  cell={{ w: 176, gy: 56 }}
+  minWidth={680}
+  caption="At first the metric went out right after the state change, but later steps could still return a 5xx. The SDK retries, the database has rolled back to QUEUED, and the same wait is counted twice. Sending it just before return, after every step that can fail, means a retry no longer adds a sample."
+  groups={[
+    { id: "g1", title: "First version: send after the state change", col: 0, row: 0, w: 4, h: 1.75, tone: "bad" },
+    { id: "g2", title: "Final: send just before return", col: 0, row: 1.75, w: 4, h: 1, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "a1", col: 0, row: 0, label: "set to RUNNING" },
+    { id: "a2", col: 1, row: 0, tone: "warn", label: "send metric", sub: "sample 1" },
+    { id: "a3", col: 2, row: 0, label: "later steps", sub: "arg check, token, commit" },
+    { id: "a4", col: 3, row: 0, tone: "bad", label: "5xx" },
+    { id: "b4", col: 3, row: 0.75, label: "SDK retries", sub: "rolled back to QUEUED" },
+    { id: "b3", col: 2, row: 0.75, label: "set to RUNNING" },
+    { id: "b2", col: 1, row: 0.75, tone: "bad", label: "send again", sub: "sample 2, a duplicate" },
+    { id: "f1", col: 0, row: 1.75, label: "set to RUNNING" },
+    { id: "f2", col: 1, row: 1.75, label: "later steps", sub: "arg check, token, commit" },
+    { id: "f3", col: 2, row: 1.75, label: "all succeed" },
+    { id: "f4", col: 3, row: 1.75, tone: "ok", label: "send metric", sub: "exactly 1 sample" },
+  ]}
+  edges={[
+    { from: "a1", to: "a2" },
+    { from: "a2", to: "a3" },
+    { from: "a3", to: "a4", label: "fails", tone: "bad" },
+    { from: "a4", to: "b4", tone: "bad" },
+    { from: "b4", to: "b3", label: "same wait" },
+    { from: "b3", to: "b2", tone: "bad" },
+    { from: "f1", to: "f2" },
+    { from: "f2", to: "f3" },
+    { from: "f3", to: "f4", tone: "ok" },
+  ]}
+/>
 
 <DiffBlock
   header="airflow-core/src/airflow/api_fastapi/execution_api/routes/task_instances.py"
@@ -125,15 +216,23 @@ skipped retries and reschedule pokes (because `end_date` was still set). Now bot
 
 ## Why it took four and a half months
 
-The review rounds above took a while on their own, and there was a lot of waiting in
-between. The milestone moved to 3.3.2 ("not critical"), then to 3.4.0. As a first-time
-contributor, every rebase meant asking a maintainer to approve CI again. In September
-someone commented asking whether I was still working on it. They needed the fix and
-offered to take it over.
+<Timeline
+  items={[
+    { time: "2026-05-27", text: "Opened the PR; henry3260 suggested a next_method condition, added the next day" },
+    { time: "2026-06-18", text: "ashb: each retry is a new task instance row, so don't skip it", sub: "dropped the end_date condition" },
+    { time: "2026-07-29", text: "kaxil: the tags should match task.scheduled_duration" },
+    { time: "2026-08-05", status: "warn", text: "kaxil: the next_method condition makes the two metrics disagree", sub: "milestone moved from 3.3.1 to 3.3.2, not critical" },
+    { time: "2026-09-07", status: "warn", text: "Someone asked if I was still on it and offered to take over", sub: "rebased and answered every thread that day" },
+    { time: "2026-09-11", status: "warn", text: "Milestone moved again, to 3.4.0" },
+    { time: "2026-10-01", text: "kaxil: the code looks right now", sub: "suggested sending just before return, and updating the PR description" },
+    { time: "2026-10-14", text: "Merged, milestoned for 3.4.0" },
+  ]}
+/>
 
-In the last round kaxil said the code was fine, but the PR description still described
-the old guard. Airflow squash-merges, so the description becomes the commit message and
-has to match the final behaviour. I updated it, and it was merged the next day.
+A lot of that time was waiting: as a first-time contributor, every rebase meant asking a
+maintainer to approve CI again. The last round was about the PR description. Airflow
+squash-merges, so the description becomes the commit message, and it still described the
+old condition. I updated it, and it was merged the next day.
 
 ## What I'll remember next time
 
