@@ -1,0 +1,120 @@
+---
+title: "我的 Airflow 修正被別人的 PR 先合了，所以我的 PR 變成測試"
+description: "被跳過的 task 不會送出 task.duration。我 6 月開了修正，10 月另一個 PR 為了別的原因改了同一行。那個 PR 沒有檢查 metric，所以我的 PR 縮成一個迴歸測試；review 又讓這個測試從「有沒有送」改成「送的數字對不對」。"
+tag: "開源貢獻 · 測試"
+date: "2026-12-01"
+postSlug: "airflow-pr67943-task-duration-test"
+meta:
+  - text: myps6415
+  - text: "PR #67943 · apache/airflow"
+    href: "https://github.com/apache/airflow/pull/67943"
+---
+
+<StatRow
+  stats={[
+    { value: "+47/-9", label: "最終 diff（只有測試）" },
+    { value: "6 個月", label: "開 PR 到合併" },
+    { value: "0", label: "最後留下的正式程式碼" },
+  ]}
+/>
+
+## 問題
+
+`task.duration` 是記錄 task 跑了多久的 timer。Airflow 3 由 Task SDK 在每個 task 結束時的
+`finalize()` 送出，前面只有一個條件：
+
+<CodeBlock>{`# Record task duration metrics for all terminal states
+if ti.start_date and ti.end_date:
+    duration_ms = (ti.end_date - ti.start_date).total_seconds() * 1000
+    stats.timing("task.duration", duration_ms, tags=ti.stats_tags)`}</CodeBlock>
+
+成功和失敗的路徑走到這裡之前都會設好 `ti.end_date`，跳過的路徑沒有。task 丟出
+`AirflowSkipException` 時，runner 把結束時間寫進送給 supervisor 的 `TaskState` 訊息，
+本地的 task instance 卻沒有寫。所以 `finalize()` 看不到結束時間，就安靜地什麼都不送。
+[#61849](https://github.com/apache/airflow/issues/61849) 把範圍縮到大家實際會碰到的 operator：
+`ShortCircuitOperator`、`BranchPythonOperator`，以及設了 `skip_on_exit_code` 的 `BashOperator`。
+
+有分支的 Dag 本來就常有 task 被跳過，等於 duration 的儀表板一直默默少算這些 task。
+跟我[第一個 Airflow PR](/zh/blog/airflow-pr67592-queued-duration) 是同一類問題：
+不會報錯，只是少了一個數字。
+
+## 六個月，大多在等
+
+我 6 月 3 日開 PR：在跳過的路徑設好 `ti.end_date`，再加一個測試。ashb 當天幫我改了標題，
+也貼上「ready for maintainer review」的標籤，之後就停在那裡。
+
+整個夏天主要在處理 CI。8 月一次 triage 因為檢查失敗把標籤拿掉了。其中一個失敗是我自己的
+（新測試預期的 tag 少了 `run_type`），其他是 `main` 上一個打包工具的改動弄壞了不相干的 job，
+後來在 `main` 修好。我把測試修好了，但第一次貢獻的人每次 push 都要 maintainer 核准才會跑 CI，
+workflow 就這樣卡在 `action_required` 好幾週。9 月我 rebase 一次，把 `main` 上的修正帶進來；
+10 月又 rebase 一次解衝突，每次都再請人核准。
+
+## 別人的 PR，改了同一行
+
+10 月 26 日，另一位貢獻者開了 [#75685](https://github.com/apache/airflow/pull/75685)。
+它跟 metric 無關：listener 會在 task 結束後拿到 task instance，但被跳過的 task 讓 listener
+讀不到結束時間。修法跟我提的一樣：先設好 `ti.end_date`，再組 `TaskState` 訊息。
+ashb 隔天早上就合併了。
+
+<DiffBlock
+  header="task-sdk/src/airflow/sdk/execution_time/task_runner.py（#75685）"
+  lines={[
+    { kind: "hunk", text: "@@ except AirflowSkipException @@" },
+    { kind: "add", text: "+        ti.end_date = datetime.now(tz=UTC)" },
+    { kind: "ctx", text: "         msg = TaskState(" },
+    { kind: "ctx", text: "             state=TaskInstanceState.SKIPPED," },
+    { kind: "del", text: "-            end_date=datetime.now(tz=UTC)," },
+    { kind: "add", text: "+            end_date=ti.end_date," },
+  ]}
+/>
+
+metric 順帶修好了。可是 #75685 的測試檢查的是 `ti.end_date` 和 listener 看到的值，
+沒有任何測試檢查 `task.duration` 本身。哪天有人改了 `finalize()` 的條件，或又動了跳過的路徑，
+這個 metric 可以用一模一樣的方式再消失一次，而所有測試照樣通過。
+
+所以我沒有關掉 PR，而是把它縮成還缺的那一塊：一個 metric 的迴歸測試，加上
+`closes #61849`。驗證方式跟我平常驗迴歸測試一樣：把 #75685 在跳過路徑上設
+`ti.end_date` 的那行拿掉，`[skipped]` 會失敗，`[success]` 和 `[failed]` 照樣通過。
+
+## Review：檢查數字，不是檢查有沒有呼叫
+
+又過了一個月、提醒了幾次之後，kaxil 來 review。三則意見，都在問這個測試抓得到什麼、抓不到什麼。
+
+- **斷言你以為在測的那個狀態。** `expected_state` 原本只出現在失敗訊息裡。萬一哪天跳過的
+  task 走到失敗的路徑，`[skipped]` 還是會通過，而這個測試存在就是為了跳過的路徑。
+  現在 `run()` 之後馬上 `assert state == expected_state`。
+- **共用 case。** 旁邊 `ti.finish` 的測試多一個 `1 / 0` 的 case，它會走另一個失敗處理流程，
+  在自己的路徑上設 `end_date`。兩個測試現在讀同一份 `TERMINAL_STATE_CASES`，不會再各走各的。
+- **檢查數值。** 我的測試只數呼叫次數、比對 tag，所以把 `finalize()` 裡的 `* 1000` 拿掉，
+  或把減法寫反，測試都還會過。他說這點不擋合併，因為這次的 bug 是 metric 不見，不是數字錯。
+  我還是改了：把時間凍結在 `start_date + 5s`，新名稱和舊名稱都必須剛好是 `5000.0`。
+
+<CodeBlock>{`time_machine.move_to(ti.start_date + timedelta(seconds=5), tick=False)
+...
+state, _, error = run(ti, context=context, log=mock.MagicMock())
+assert state == expected_state
+finalize(ti, state=state, context=context, log=mock.MagicMock(), error=error)
+...
+assert task_duration_calls[0].args[1] == 5000.0
+backend.timing.assert_any_call(
+    f"dag.{ti.dag_id}.{ti.task_id}.duration", 5000.0, tags={"run_type": "manual"}
+)`}</CodeBlock>
+
+隔天他就核准了，12 月 1 日合併，距離開 PR 將近六個月，裡面一行正式程式碼都沒留下。
+
+## 下次要記得的事
+
+<Lesson label="修正在別處合併時">
+  看對方的 PR 檢查了什麼，不只是改了什麼。為了別的原因改同一行，測試通常只顧到那個原因。
+</Lesson>
+
+<Lesson label="寫迴歸測試時">
+  把修正拿掉，看它失敗。再想想還有什麼改法會弄壞同一個輸出、卻讓測試照樣通過：
+  這次是單位錯、減法寫反。
+</Lesson>
+
+<Lesson label="參數化測試">
+  斷言每個 case 真的走到它名字說的那條路徑，不然 case 可能因為跟它無關的理由通過。
+</Lesson>
+
+這個 PR 是用 Claude Code（Opus 5.5）寫的，也依 Airflow 的規範在 PR 裡用 `Generated-by:` 揭露。

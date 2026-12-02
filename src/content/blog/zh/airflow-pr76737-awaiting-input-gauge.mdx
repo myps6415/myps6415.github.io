@@ -1,0 +1,116 @@
+---
+title: "少登記一筆 metric，Airflow 所有 task 擠在同一個 gauge"
+description: "我第二個合併的 Apache Airflow PR。ti.awaiting_input 這個 gauge 沒有依 task 區分的 StatsD 名稱，用一般 StatsD 時所有 Dag 和 task 都寫進同一條序列。修正只有六行 YAML，review 把我只測一個狀態的測試，改成檢查每一個狀態。"
+tag: "開源貢獻 · Observability"
+date: "2026-11-26"
+postSlug: "airflow-pr76737-awaiting-input-gauge"
+meta:
+  - text: myps6415
+  - text: "PR #76737 · apache/airflow"
+    href: "https://github.com/apache/airflow/pull/76737"
+---
+
+<StatRow
+  stats={[
+    { value: "+36/-13", label: "最終 diff" },
+    { value: "6 行", label: "真正的修正（YAML）" },
+    { value: "17 天", label: "開 PR 到合併" },
+  ]}
+/>
+
+## 這個 gauge 在量什麼
+
+Airflow 的 scheduler 每隔一段時間（`[scheduler] ti_metrics_interval`，預設 30 秒）
+會依狀態、Dag、task、queue 數一次 task instance，每個數字送成一個 gauge：
+`ti.scheduled`、`ti.queued`、`ti.running`、`ti.deferred`。
+[#68028](https://github.com/apache/airflow/pull/68028) 加了 human-in-the-loop 的狀態之後，
+又多了 `ti.awaiting_input`，也就是有幾個 task 正在等人回覆。
+
+這跟我[第一個 Airflow PR](/zh/blog/airflow-pr67592-queued-duration) 是同一塊 metrics，
+問題的樣子也一樣：不會報錯，只是數字不對。
+
+## 為什麼所有 task 寫進同一條序列
+
+Airflow 每個 metric 會用兩種名稱各送一次。新名稱把細節放在 tag：
+`ti.awaiting_input`，帶 `dag_id`、`task_id`、`queue`。舊名稱（legacy name）則把它們
+寫進名稱本身：`ti.awaiting_input.default.my_dag.my_task`。舊名稱不是程式碼依規則組出來的，
+而是去 metrics registry（`metrics_template.yaml`）查；查不到就不送。
+
+`ti.awaiting_input` 沒有登記。這只影響一種後端，但很常見：一般的 StatsD 不支援 tag，
+而 Helm chart 預設就是用它。在這種環境裡，收到的只有光禿禿的 `ti.awaiting_input`。
+Dag A 送 3、Dag B 送 1，gauge 顯示 1，值就是最後送到的那個數字。
+
+我實際錄下一般 StatsD logger 收到的內容來確認。修之前，兩個 Dag 只會收到
+`ti.awaiting_input`，3.0 被 1.0 蓋掉；修之後，除了這個名稱，還有
+`ti.awaiting_input.default.dag_a.task_1` 和 `ti.awaiting_input.default.dag_b.task_2`。
+會保留 tag 的後端則一直都沒受影響。
+
+## 修法，以及檢查為什麼沒抓到
+
+修法就是比照 `ti.deferred`，在 registry 補一筆：
+
+<DiffBlock
+  header="shared/observability/.../metrics/metrics_template.yaml"
+  lines={[
+    { kind: "ctx", text: "     legacy_name: \"ti.deferred.{queue}.{dag_id}.{task_id}\"" },
+    { kind: "ctx", text: "     name_variables: [\"queue\", \"dag_id\", \"task_id\"]" },
+    { kind: "add", text: "+  - name: \"ti.awaiting_input\"" },
+    { kind: "add", text: "+    description: \"Number of tasks waiting for human input in a given Dag.\"" },
+    { kind: "add", text: "+    type: \"gauge\"" },
+    { kind: "add", text: "+    legacy_name: \"ti.awaiting_input.{queue}.{dag_id}.{task_id}\"" },
+    { kind: "add", text: "+    name_variables: [\"queue\", \"dag_id\", \"task_id\"]" },
+  ]}
+/>
+
+比較值得想的是：為什麼沒有東西擋下來？Airflow 有個 prek hook
+`check-metrics-synced-with-registry`，程式碼送了 registry 不認得的 metric 就該失敗。
+但 scheduler 的名稱是執行時才組出來的 `f"ti.{state}"`，hook 拿這個樣式去比對既有的
+`ti.*` 條目，`ti.scheduled` 在 registry 裡，所以整個樣式就算過了。檢查是通過了，
+但通過的理由跟 `awaiting_input` 一點關係都沒有。
+
+## Review：測整份清單，不是測這一個
+
+我第一版的測試，是把既有的 gauge 測試改成參數化，讓它同時跑 `ti.scheduled` 和 `ti.awaiting_input`。拿掉 registry 那筆
+就失敗、補上就通過，這是我平常會確認的事。kaxil（也 review 過 #67592 的 PMC 成員）
+指出它只釘住這一個狀態：下一個加進 scheduler 清單的狀態，會因為同樣的原因再漏一次，
+就像 hook 這次漏掉一樣。
+
+所以狀態的集合從 `_emit_ti_metrics` 裡搬出來，變成模組層級的常數 `TI_METRIC_STATES`，
+測試改成逐一檢查這個常數：
+
+<CodeBlock>{`@pytest.mark.non_db_test_override
+@pytest.mark.parametrize("state", sorted(TI_METRIC_STATES))
+def test_ti_metric_state_has_legacy_name(state):
+    """Plain StatsD drops tags, so a gauge without a legacy name merges every task into one series."""
+    metric = MetricsRegistry().get(f"ti.{state}")
+    assert metric is not None
+    assert metric.get("legacy_name", "-") != "-"
+    assert {"dag_id", "task_id"} <= set(metric.get("name_variables", []))`}</CodeBlock>
+
+第二輪又收緊了兩處。最後一行 assert 是他的建議：舊名稱裡如果沒有 `dag_id` 和
+`task_id`，所有 task 還是會擠進同一條序列，也就是這次的 bug 本身，所以光是「有舊名稱」
+還不夠。另外，這個測試原本放在 `TestSchedulerJob` 裡，每個 case 前後都會清一次資料庫；
+它根本不碰資料庫，所以改成模組層級的函式，標上 `non_db_test_override`。
+
+他還發現 `ti_metrics_interval` 的說明被人手抄了一份到 `scheduler.rst`，上面還是只列四個狀態，
+所以兩邊都補上了 `awaiting_input`。
+
+還有一件事沒做完：Helm chart 裡的 StatsD exporter 要再加一條對應新舊名稱的 mapping，
+在 Prometheus 裡才會正確顯示。那會是另一個 PR。
+
+## 下次要記得的事
+
+<Lesson label="該擋的檢查沒擋時">
+  要查它為什麼通過，不只是確認它通過。這次的檢查拿動態名稱去比萬用字元，
+  只要有任何一筆 `ti.*`，每個狀態看起來都像登記過了。
+</Lesson>
+
+<Lesson label="bug 來自一份清單時">
+  測整份清單。只釘住我修的那一個 case，今天會通過，但對下一個被加進來的項目什麼都沒保證。
+</Lesson>
+
+<Lesson label="驗證修正時">
+  斷言真正能防止 bug 的性質（名稱裡有依 task 區分的變數），而不是它的替代指標（有舊名稱）。
+</Lesson>
+
+這個 PR 是用 Claude Code（Opus 5.5）寫的，也依 Airflow 的規範在 PR 裡用 `Generated-by:` 揭露。
