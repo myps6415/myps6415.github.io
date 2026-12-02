@@ -92,11 +92,30 @@ export function scheduleGatewaySigusr1Restart(opts?) {
 `consumedRestartToken++`）從來沒有被呼叫，導致
 `emittedRestartToken` 永遠大於 `consumedRestartToken`，之後所有的 restart request 全部被 coalesce 掉。
 
-<Callout variant="err" title="死鎖結構">
-  SIGUSR1 listener 需要 import lifecycle module 才能處理重啟 → 但 lifecycle module
-  的 chunk 已經換掉了 → import 失敗 → token 沒被消費 → 之後所有重啟請求都被 coalesce
-  → Gateway 永遠不重啟
-</Callout>
+<Diagram
+  cell={{ w: 196, gx: 104, gy: 40 }}
+  minWidth={680}
+  caption="升級換掉了 chunk 檔，SIGUSR1 listener 卻到這時才去磁碟 import，失敗得無聲無息。標記「已處理」的那行沒跑到，emitted 永遠比 consumed 多 1，之後每個重啟請求都被當成「已經在處理」而直接丟掉。"
+  nodes={[
+    { id: "up", col: 0, row: 0, label: "Update 換包", sub: "dist/ 的 chunk 檔名全換" },
+    { id: "sig", col: 1, row: 0, label: "收到 SIGUSR1", sub: "要求 gateway 重啟" },
+    { id: "imp", col: 2, row: 0, label: "listener 動態 import", sub: "lifecycle.runtime-OLDHASH.js" },
+    { id: "err", col: 3, row: 0, mono: true, tone: "bad", label: "ERR_MODULE_NOT_FOUND", sub: "靜默 reject，沒有 .catch()" },
+    { id: "mark", col: 3, row: 1, tone: "bad", label: "markHandled() 沒跑到", sub: "consumed 沒有 +1" },
+    { id: "tok", col: 2, row: 1, mono: true, tone: "warn", label: "emitted 1 > consumed 0", sub: "看起來一直有重啟在跑" },
+    { id: "coal", col: 1, row: 1, label: "之後每個重啟請求", sub: "coalesced，直接 return" },
+    { id: "never", col: 0, row: 1, tone: "bad", label: "Gateway 永遠不重啟" },
+  ]}
+  edges={[
+    { from: "up", to: "sig" },
+    { from: "sig", to: "imp" },
+    { from: "imp", to: "err", label: "去磁碟找舊檔", tone: "bad" },
+    { from: "err", to: "mark", label: "跳過", tone: "bad" },
+    { from: "mark", to: "tok", label: "卡住" },
+    { from: "tok", to: "coal" },
+    { from: "coal", to: "never", label: "全部擋掉", tone: "bad" },
+  ]}
+/>
 
 ## 事件時間線
 
@@ -146,28 +165,37 @@ export function scheduleGatewaySigusr1Restart(opts?) {
 修法的核心概念很簡單：**在 signal listener 安裝之前，就把 lifecycle module
 載入進 ESM cache**。之後所有的 `await loadGatewayLifecycleRuntimeModule()` 都命中 cache，不再碰磁碟，自然不受 chunk 輪換影響。
 
-<Flow
-  steps={[
-    {
-      marker: "1",
-      status: "ok",
-      title: "Eager-load：在 signal listener 安裝前先 import",
-      desc: "runGatewayLoop 的第一行，acquireGatewayLock 之前",
-    },
-    {
-      marker: "2",
-      status: "ok",
-      title: "Defence in depth：SIGUSR1 IIFE 加上 .catch()",
-      desc: "使用已快取的 reference，確保 token 一定被消費",
-    },
-    {
-      marker: "!",
-      status: "warn",
-      title: "Fail-fast 合約",
-      desc: "若 lifecycle module 在啟動時就找不到 → 大聲報錯，讓 supervisor 處理，不留半殘 process",
-    },
+<Diagram
+  cell={{ w: 184, gy: 56 }}
+  minWidth={680}
+  caption="修正前，listener 等到收到訊號才去磁碟找 module，那時檔案已經被升級換掉。修正後，gateway 一啟動就先把 module 載進記憶體（ESM cache），之後收到訊號只用記憶體裡那份；萬一還是失敗，.catch() 也會把 token 消費掉，不會再卡死。"
+  groups={[
+    { id: "gb", title: "修正前：收到訊號才去磁碟載入", col: 0, row: 0, w: 4, h: 1, tone: "bad" },
+    { id: "ga", title: "修正後：啟動時就先載入", col: 0, row: 1, w: 4, h: 1.75, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "b1", col: 0, row: 0, label: "gateway 啟動", sub: "裝好 SIGUSR1 listener" },
+    { id: "b2", col: 1, row: 0, label: "升級換掉 dist/" },
+    { id: "b3", col: 2, row: 0, label: "收到 SIGUSR1", sub: "這時才去磁碟 import" },
+    { id: "b4", col: 3, row: 0, tone: "bad", label: "找不到檔案", sub: "重啟卡死" },
+    { id: "a1", col: 0, row: 1, label: "gateway 啟動", sub: "第一行就 import lifecycle module" },
+    { id: "a2", col: 1, row: 1, tone: "ok", label: "module 進 ESM cache", sub: "之後才裝 listener" },
+    { id: "a3", col: 2, row: 1, label: "升級換掉 dist/", sub: "記憶體裡那份不受影響" },
+    { id: "a4", col: 3, row: 1, tone: "ok", label: "收到 SIGUSR1", sub: "用記憶體裡的 module" },
+    { id: "a5", col: 3, row: 1.75, label: "萬一還是失敗", sub: ".catch() 照樣消費 token" },
+  ]}
+  edges={[
+    { from: "b1", to: "b2" },
+    { from: "b2", to: "b3", label: "之後" },
+    { from: "b3", to: "b4", tone: "bad" },
+    { from: "a1", to: "a2", tone: "ok" },
+    { from: "a2", to: "a3" },
+    { from: "a3", to: "a4", label: "命中 cache", tone: "ok" },
+    { from: "a4", to: "a5", label: "出錯時", dashed: true },
   ]}
 />
+
+另外有一個 fail-fast 的約定：如果 lifecycle module 在啟動時就找不到，gateway 會直接大聲報錯，交給 launchd 這類 supervisor 處理，不會留下一個半殘的 process。
 
 <DiffBlock
   header="src/cli/gateway-cli/run-loop.ts"

@@ -54,6 +54,31 @@ const body = sanitizeTranscriptField(value["body"]);  // ← 一律截到 500 �
 - A/B/C 選項：**完全沒進去**
 - 新 session 裡的 bot：宣稱自己是不同的角色，要使用者把 context 重貼一次
 
+<Diagram
+  cell={{ w: 176, gy: 40 }}
+  minWidth={680}
+  caption="閒置 15 分鐘後 session 被清空，舊對話只剩被回覆的那則訊息會帶進新 session。但它跟 sender、message_id 這些短欄位共用 500 字的上限，1,800 字的訊息在約 486 字處被切斷，結尾的 A/B/C 選項沒進去，bot 看到「A」卻不知道是什麼。"
+  nodes={[
+    { id: "m1", col: 0, row: 0, label: "bot 送出長訊息", sub: "約 1,800 字，結尾是 A/B/C" },
+    { id: "m2", col: 1, row: 0, label: "閒置 15 分鐘", sub: "session 被清空" },
+    { id: "m3", col: 2, row: 0, label: "使用者回覆「A」", sub: "回覆那則舊訊息" },
+    { id: "m4", col: 3, row: 0, label: "舊訊息帶進新 session", sub: "當作 [reply target]" },
+    { id: "m5", col: 3, row: 1, tone: "warn", label: "套用 500 字上限", sub: "跟 sender 等短欄位共用" },
+    { id: "m6", col: 2, row: 1, tone: "bad", label: "約在第 486 字切斷" },
+    { id: "m7", col: 1, row: 1, tone: "missing", label: "A/B/C 選項沒進去" },
+    { id: "m8", col: 0, row: 1, tone: "bad", label: "bot 失憶", sub: "要使用者重貼一次" },
+  ]}
+  edges={[
+    { from: "m1", to: "m2" },
+    { from: "m2", to: "m3" },
+    { from: "m3", to: "m4" },
+    { from: "m4", to: "m5" },
+    { from: "m5", to: "m6", tone: "bad" },
+    { from: "m6", to: "m7", tone: "bad" },
+    { from: "m7", to: "m8", tone: "bad" },
+  ]}
+/>
+
 <Callout variant="err" title="無聲故障">
   沒有 error、沒有 warning，bot 就是失憶，然後使用者直接認定 AI 壞了。最危險的 bug 通常長得像 model failure。
 </Callout>
@@ -168,5 +193,26 @@ ClawSweeper 在幾小時內 review 了這個 issue，判定如下：
 - **真正落地的 fix 是 commit [`3753c5e2c8`](https://github.com/openclaw/openclaw/commit/3753c5e2c8)**（closes #91042）—— head+tail 截斷搭配 2,000 字上限，並額外覆蓋 ReplyChain JSON body 與 Telegram inline ReplyToBody fallback 兩條我自己 PR 沒碰到的路徑。
 
 原始 issue 提出的「拆分 cap」方向被採納了；「8,000 字 prefix-only」這個具體機制沒有——而且不應該被採納。Maintainer 落地的是一個更好的變體。
+
+<Diagram
+  cell={{ w: 250, gx: 16, gy: 56 }}
+  minWidth={600}
+  caption="訊息超過上限時，只保留前段會丟掉結尾，而這次可以行動的選項偏偏都在結尾，上限從 500 拉到 8,000 也只是把同樣的問題推遠。實際落地的修法頭尾都保留、截掉中段，上限 2,000 字。"
+  groups={[
+    { id: "g0", title: "原始訊息", col: 0, row: 0, w: 3, h: 1 },
+    { id: "g1", title: "只保留前段（我在 issue 提的 8,000 字）", col: 0, row: 1, w: 3, h: 1, tone: "bad" },
+    { id: "g2", title: "頭尾都保留（實際落地，2,000 字）", col: 0, row: 2, w: 3, h: 1, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "o1", col: 0, row: 0, label: "開頭的分析" },
+    { id: "o2", col: 1, row: 0, label: "中段" },
+    { id: "o3", col: 2, row: 0, label: "結尾：A/B/C 選項" },
+    { id: "p1", col: 0, row: 1, tone: "ok", label: "保留" },
+    { id: "p2", col: 1, row: 1, w: 2, tone: "missing", label: "超過上限的部分整段丟掉", sub: "結尾的選項跟著不見" },
+    { id: "q1", col: 0, row: 2, tone: "ok", label: "保留開頭" },
+    { id: "q2", col: 1, row: 2, tone: "muted", label: "中段截掉 …" },
+    { id: "q3", col: 2, row: 2, tone: "ok", label: "保留結尾：A/B/C" },
+  ]}
+/>
 
 這就是「commit 是誰的都行」在實務上長什麼樣子。Issue 完成了它的任務：把足夠的理解傳遞出去，讓對周邊路徑更熟悉的人，寫出比我自己能寫得更完整的 fix。

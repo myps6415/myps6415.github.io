@@ -99,12 +99,30 @@ export function scheduleGatewaySigusr1Restart(opts?) {
 Because the SIGUSR1 handler rejects at `await loadGatewayLifecycleRuntimeModule()`, `markGatewaySigusr1RestartHandled()` — i.e. `consumedRestartToken++` — is never called. `emittedRestartToken` stays permanently above `consumedRestartToken`, and every subsequent restart request
 gets coalesced away.
 
-<Callout variant="err" title="Deadlock structure">
-  The SIGUSR1 listener needs to import the lifecycle module to handle a
-  restart → but the lifecycle module's chunk has been swapped out → import
-  fails → the token is never consumed → every subsequent restart request is
-  coalesced → the gateway never restarts.
-</Callout>
+<Diagram
+  cell={{ w: 196, gx: 104, gy: 40 }}
+  minWidth={680}
+  caption="The upgrade swapped the chunk files, and only then did the SIGUSR1 listener go to disk to import one. It failed silently, the line that marks the signal handled never ran, emitted stayed one ahead of consumed, and every later restart request was treated as already in flight and dropped."
+  nodes={[
+    { id: "up", col: 0, row: 0, label: "Update swaps the package", sub: "every chunk name in dist/ changes" },
+    { id: "sig", col: 1, row: 0, label: "SIGUSR1 arrives", sub: "asks the gateway to restart" },
+    { id: "imp", col: 2, row: 0, label: "listener imports it", sub: "lifecycle.runtime-OLDHASH.js" },
+    { id: "err", col: 3, row: 0, mono: true, tone: "bad", label: "ERR_MODULE_NOT_FOUND", sub: "silent reject, no .catch()" },
+    { id: "mark", col: 3, row: 1, tone: "bad", label: "markHandled() never runs", sub: "consumed never +1" },
+    { id: "tok", col: 2, row: 1, mono: true, tone: "warn", label: "emitted 1 > consumed 0", sub: "a restart always looks in flight" },
+    { id: "coal", col: 1, row: 1, label: "every later restart request", sub: "coalesced, returns early" },
+    { id: "never", col: 0, row: 1, tone: "bad", label: "Gateway never restarts" },
+  ]}
+  edges={[
+    { from: "up", to: "sig" },
+    { from: "sig", to: "imp" },
+    { from: "imp", to: "err", label: "looks for old file", tone: "bad" },
+    { from: "err", to: "mark", label: "skipped", tone: "bad" },
+    { from: "mark", to: "tok", label: "stuck" },
+    { from: "tok", to: "coal" },
+    { from: "coal", to: "never", label: "all blocked", tone: "bad" },
+  ]}
+/>
 
 ## Timeline
 
@@ -154,28 +172,37 @@ gets coalesced away.
 The core idea is simple: **load the lifecycle module into the ESM cache before installing the
 signal listener**. After that, every `await loadGatewayLifecycleRuntimeModule()` hits the cache instead of disk, so chunk rotation can't affect it.
 
-<Flow
-  steps={[
-    {
-      marker: "1",
-      status: "ok",
-      title: "Eager-load: import before installing the signal listener",
-      desc: "First line of runGatewayLoop, before acquireGatewayLock",
-    },
-    {
-      marker: "2",
-      status: "ok",
-      title: "Defence in depth: add .catch() to the SIGUSR1 IIFE",
-      desc: "Use the cached reference; guarantee the token is consumed",
-    },
-    {
-      marker: "!",
-      status: "warn",
-      title: "Fail-fast contract",
-      desc: "If the lifecycle module isn't found at startup → fail loudly, let the supervisor handle it, no half-dead process",
-    },
+<Diagram
+  cell={{ w: 184, gy: 56 }}
+  minWidth={680}
+  caption="Before, the listener went to disk for the module only when the signal arrived, by which point the upgrade had replaced the file. After, the gateway loads the module into memory (the ESM cache) as soon as it starts, and the signal handler uses that copy; if anything still fails, .catch() consumes the token so the restart path can't jam again."
+  groups={[
+    { id: "gb", title: "Before: load from disk when the signal arrives", col: 0, row: 0, w: 4, h: 1, tone: "bad" },
+    { id: "ga", title: "After: load at startup", col: 0, row: 1, w: 4, h: 1.75, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "b1", col: 0, row: 0, label: "gateway starts", sub: "installs the SIGUSR1 listener" },
+    { id: "b2", col: 1, row: 0, label: "upgrade replaces dist/" },
+    { id: "b3", col: 2, row: 0, label: "SIGUSR1 arrives", sub: "only now imports from disk" },
+    { id: "b4", col: 3, row: 0, tone: "bad", label: "file not found", sub: "restart jams" },
+    { id: "a1", col: 0, row: 1, label: "gateway starts", sub: "first line imports the module" },
+    { id: "a2", col: 1, row: 1, tone: "ok", label: "module in ESM cache", sub: "listener installed after" },
+    { id: "a3", col: 2, row: 1, label: "upgrade replaces dist/", sub: "the copy in memory is unaffected" },
+    { id: "a4", col: 3, row: 1, tone: "ok", label: "SIGUSR1 arrives", sub: "uses the module in memory" },
+    { id: "a5", col: 3, row: 1.75, label: "if it still fails", sub: ".catch() consumes the token" },
+  ]}
+  edges={[
+    { from: "b1", to: "b2" },
+    { from: "b2", to: "b3", label: "later" },
+    { from: "b3", to: "b4", tone: "bad" },
+    { from: "a1", to: "a2", tone: "ok" },
+    { from: "a2", to: "a3" },
+    { from: "a3", to: "a4", label: "cache hit", tone: "ok" },
+    { from: "a4", to: "a5", label: "on error", dashed: true },
   ]}
 />
+
+There's also a fail-fast contract: if the lifecycle module can't be found at startup, the gateway fails loudly and leaves it to a supervisor such as launchd, instead of running as a half-dead process.
 
 <DiffBlock
   header="src/cli/gateway-cli/run-loop.ts"
