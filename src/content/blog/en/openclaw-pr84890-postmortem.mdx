@@ -230,8 +230,8 @@ I considered three alternatives in the PR before settling on this:
 
 <Lesson label="Option A">
   Replace SIGUSR1 with `process.exit(0)` on package swap — too
-  aggressive, loses in-process drain, and is an orthogonal concern. It can
-  stack on top of this fix but doesn't replace it.
+  aggressive, since the process can't finish the work it has in hand, and it solves a
+  different problem. It can stack on top of this fix but doesn't replace it.
 </Lesson>
 <Lesson label="Option B">
   Make `update.run` always go through launchd kickstart — treats
@@ -240,8 +240,8 @@ I considered three alternatives in the PR before settling on this:
 </Lesson>
 <Lesson label="Option C">
   Wrap the dynamic import in `try/catch` inside the listener —
-  only fixes one callsite. `run-loop.ts` has ~10 lifecycle
-  dynamic-import callsites; one eager-load fixes them all.
+  only fixes this one place. `run-loop.ts` loads the lifecycle module the same way in
+  about 10 places; loading it once at startup fixes them all.
 </Lesson>
 
 ## Verification
