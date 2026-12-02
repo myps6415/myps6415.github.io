@@ -1,5 +1,5 @@
 ---
-title: "少登記一筆 metric，Airflow 所有 task 擠在同一個 gauge"
+title: "Airflow 的 ti.awaiting_input 漏登記，所有 task 的數字互相覆蓋"
 description: "我第二個合併的 Apache Airflow PR。ti.awaiting_input 這個 gauge 沒有依 task 區分的 StatsD 名稱，用一般 StatsD 時所有 Dag 和 task 都寫進同一條序列。修正只有六行 YAML，review 把我只測一個狀態的測試，改成檢查每一個狀態。"
 tag: "開源貢獻 · Observability"
 date: "2026-11-26"

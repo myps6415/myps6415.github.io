@@ -1,5 +1,5 @@
 ---
-title: "One missing registry entry, and every Airflow task shared one gauge"
+title: "Airflow's ti.awaiting_input wasn't registered, so every task overwrote the same number"
 description: "My second merged Apache Airflow PR. The ti.awaiting_input gauge had no per-task StatsD name, so with plain StatsD every Dag and task wrote to one series. The fix was six lines of YAML; review turned my one-state test into a check on every state."
 tag: "Open Source · Observability"
 date: "2026-11-26"
