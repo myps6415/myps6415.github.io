@@ -1,6 +1,6 @@
 ---
 title: "把 Airflow 3 弄丟的 task.queued_duration 補回來"
-description: "我的第一個 Apache Airflow PR。程式碼改不到 40 行，但「什麼情況該記一筆」來回改了四個半月，連我當初驗證過、覺得對的 guard 最後也拿掉了。"
+description: "我的第一個 Apache Airflow PR。程式碼改不到 40 行，但「什麼情況該記一筆」來回改了四個半月，連我當初驗證過、覺得對的判斷條件最後也拿掉了。"
 tag: "開源貢獻 · Observability"
 date: "2026-10-14"
 postSlug: "airflow-pr67592-queued-duration"
@@ -43,7 +43,37 @@ Airflow 3 的 worker 改用 Task SDK，不再直接碰資料庫，而是呼叫 E
 
 所以修法很直覺：在 `ti_run` 裡補送。難的是「什麼時候送」。
 
-## 第一版的 guard，最後全拿掉了
+<Diagram
+  cell={{ w: 184, gy: 56 }}
+  minWidth={680}
+  caption="Airflow 2 的 worker 自己把 task 改成 RUNNING，接著就送出 metric。Airflow 3 改由 API server 在 ti_run 裡改狀態，舊的送法不在這條路上，metric 就消失了。這個 PR 把它補在 ti_run 裡。"
+  groups={[
+    { id: "g2", title: "Airflow 2", col: 0, row: 0, w: 4, h: 1, tone: "ok" },
+    { id: "g3", title: "Airflow 3", col: 0, row: 1, w: 4, h: 1.75 },
+  ]}
+  nodes={[
+    { id: "w2", col: 0, row: 0, label: "worker", sub: "LocalTaskJob" },
+    { id: "s2", col: 1, row: 0, label: "改成 RUNNING", sub: "worker 自己寫資料庫" },
+    { id: "e2", col: 2, row: 0, mono: true, label: "emit_state_change_metric" },
+    { id: "m2", col: 3, row: 0, tone: "ok", label: "送出 task.queued_duration" },
+    { id: "w3", col: 0, row: 1, label: "worker", sub: "Task SDK" },
+    { id: "api", col: 1, row: 1, label: "API server", sub: "在 ti_run 改成 RUNNING" },
+    { id: "none", col: 2, row: 1, tone: "missing", label: "沒有人送 metric" },
+    { id: "fix", col: 2, row: 1.75, tone: "ok", label: "本 PR：在 ti_run 補送" },
+    { id: "m3", col: 3, row: 1.75, tone: "ok", label: "送出 task.queued_duration" },
+  ]}
+  edges={[
+    { from: "w2", to: "s2", label: "直接改狀態" },
+    { from: "s2", to: "e2", label: "呼叫" },
+    { from: "e2", to: "m2", tone: "ok" },
+    { from: "w3", to: "api", label: "Execution API" },
+    { from: "api", to: "none", label: "舊路徑不在這", tone: "bad", dashed: true },
+    { from: "api", to: "fix", label: "補上", tone: "ok" },
+    { from: "fix", to: "m3", tone: "ok" },
+  ]}
+/>
+
+## 第一版加的兩個條件，最後都拿掉了
 
 我的第一版照抄舊邏輯：只在 `end_date` 是空的時候送，意思是只算第一次執行，retry 不算。
 
@@ -66,7 +96,34 @@ Airflow 3 的 worker 改用 Task SDK，不再直接碰資料庫，而是呼叫 E
 reschedule 模式的 sensor poke 都算。只有兩種情況不送：沒經過 scheduler 佇列的執行
 （例如 `dag.test()`，`queued_dttm` 是空的），以及 client 重複送來的啟動請求。
 
-我當初查證過、覺得「對」的那個 guard，只是在舊邏輯上補洞。舊邏輯本身該不該照搬，
+<Diagram
+  cell={{ w: 184, gx: 116, gy: 22 }}
+  minWidth={680}
+  caption="每排一次隊就記一筆：不管是第一次執行、retry、deferral 恢復還是 reschedule poke，scheduler 都會重寫 queued_dttm，ti_run 把 task 改成 RUNNING 時算一次等了多久。沒經過佇列、或重複送來的請求不記。"
+  groups={[
+    { id: "cases", title: "會排隊的情況", col: 0, row: 0, w: 1, h: 4 },
+    { id: "skip", title: "不記", col: 2, row: 3.6, w: 2, h: 1 },
+  ]}
+  nodes={[
+    { id: "c1", col: 0, row: 0, label: "第一次執行" },
+    { id: "c2", col: 0, row: 1, label: "retry" },
+    { id: "c3", col: 0, row: 2, label: "deferral 恢復" },
+    { id: "c4", col: 0, row: 3, label: "reschedule sensor poke" },
+    { id: "q", col: 1, row: 1.5, label: "scheduler 排進佇列", sub: "寫入 queued_dttm" },
+    { id: "run", col: 2, row: 1.5, mono: true, label: "ti_run", sub: "QUEUED → RUNNING" },
+    { id: "rec", col: 3, row: 1.5, tone: "ok", label: "記一筆", sub: "現在 − queued_dttm" },
+    { id: "s1", col: 2, row: 3.6, mono: true, tone: "muted", label: "dag.test()", sub: "沒經過佇列，queued_dttm 是空的" },
+    { id: "s2", col: 3, row: 3.6, tone: "muted", label: "重複的啟動請求", sub: "client 重送同一個請求" },
+  ]}
+  edges={[
+    { from: "cases", to: "q", label: "排隊" },
+    { from: "q", to: "run", label: "worker 接手" },
+    { from: "run", to: "rec", label: "有 queued_dttm", tone: "ok" },
+    { from: "run", to: "skip", label: "沒有 queued_dttm 或重複請求", dashed: true },
+  ]}
+/>
+
+我當初查證過、覺得「對」的那個條件，只是在舊邏輯上補洞。舊邏輯本身該不該照搬，
 我沒有問。
 
 ## 其他被 review 抓到的地方
@@ -74,12 +131,46 @@ reschedule 模式的 sensor poke 都算。只有兩種情況不送：沒經過 s
 kaxil 還抓到兩件我沒想到的事。
 
 一是 tag 要跟同類的 `task.scheduled_duration` 一致。我原本的 tag 跟它對不上，
-dashboard 上沒辦法用同樣方式切這兩個 metric。順帶一提，帶 Dag tags
-在每次啟動 task 時會多兩次 lazy load，所以改成只有真的要送、而且有開這個設定時才預先載入。
+dashboard 上沒辦法用同樣方式切這兩個 metric。另外，帶上 Dag tags
+會讓每次啟動 task 多查兩次資料庫，所以改成只有真的要送、而且開了這個設定時才先載入。
 
 二是送出的時機。我原本在狀態一改完就送，但後面還有幾個步驟可能回 5xx。SDK 遇到 5xx 會重試，
 資料庫 rollback 又會把 task 放回 QUEUED，結果同一段等待被記兩次。所以改成擺在最後，
 `return` 前才送：
+
+<Diagram
+  cell={{ w: 176, gy: 56 }}
+  minWidth={680}
+  caption="原本 metric 在狀態一改完就送，但後面的步驟還可能回 5xx。SDK 重試時資料庫已 rollback 回 QUEUED，同一段等待就被記兩次。改成所有可能失敗的步驟都過了、return 前才送，重試不會再多記。"
+  groups={[
+    { id: "g1", title: "原本：改完狀態就送", col: 0, row: 0, w: 4, h: 1.75, tone: "bad" },
+    { id: "g2", title: "定案：return 前才送", col: 0, row: 1.75, w: 4, h: 1, tone: "ok" },
+  ]}
+  nodes={[
+    { id: "a1", col: 0, row: 0, label: "改成 RUNNING" },
+    { id: "a2", col: 1, row: 0, tone: "warn", label: "送 metric", sub: "第 1 筆" },
+    { id: "a3", col: 2, row: 0, label: "後面的步驟", sub: "參數檢查、發 token、commit" },
+    { id: "a4", col: 3, row: 0, tone: "bad", label: "回 5xx" },
+    { id: "b4", col: 3, row: 0.75, label: "SDK 重試", sub: "rollback 回 QUEUED" },
+    { id: "b3", col: 2, row: 0.75, label: "改成 RUNNING" },
+    { id: "b2", col: 1, row: 0.75, tone: "bad", label: "再送一次", sub: "第 2 筆，重複了" },
+    { id: "f1", col: 0, row: 1.75, label: "改成 RUNNING" },
+    { id: "f2", col: 1, row: 1.75, label: "後面的步驟", sub: "參數檢查、發 token、commit" },
+    { id: "f3", col: 2, row: 1.75, label: "全部成功" },
+    { id: "f4", col: 3, row: 1.75, tone: "ok", label: "送 metric", sub: "只有 1 筆" },
+  ]}
+  edges={[
+    { from: "a1", to: "a2" },
+    { from: "a2", to: "a3" },
+    { from: "a3", to: "a4", label: "失敗", tone: "bad" },
+    { from: "a4", to: "b4", tone: "bad" },
+    { from: "b4", to: "b3", label: "同一段等待" },
+    { from: "b3", to: "b2", tone: "bad" },
+    { from: "f1", to: "f2" },
+    { from: "f2", to: "f3" },
+    { from: "f3", to: "f4", tone: "ok" },
+  ]}
+/>
 
 <DiffBlock
   header="airflow-core/src/airflow/api_fastapi/execution_api/routes/task_instances.py"
@@ -112,12 +203,22 @@ reschedule poke（因為 `end_date` 還留著），現在都會記。
 
 ## 為什麼拖了四個半月
 
-上面那幾輪 review 本來就來回很久，中間也有不少時間在等。Milestone 先被挪到 3.3.2，理由是「不急」，
-後來又挪到 3.4.0。我這種第一次貢獻的人，每次 rebase 之後 CI 都要 maintainer 再核准一次。
-9 月還有人留言問我還修不修，說他需要這個修正，不然他來接。
+<Timeline
+  items={[
+    { time: "2026-05-27", text: "開 PR；henry3260 建議再加 next_method 的條件，隔天補上" },
+    { time: "2026-06-18", text: "ashb：retry 是新的一筆 task instance，不該跳過", sub: "拿掉 end_date 的條件" },
+    { time: "2026-07-29", text: "kaxil：tag 要跟 task.scheduled_duration 一致" },
+    { time: "2026-08-05", status: "warn", text: "kaxil：next_method 條件讓兩個 metric 對不起來", sub: "milestone 從 3.3.1 挪到 3.3.2，理由是不急" },
+    { time: "2026-09-07", status: "warn", text: "有人留言問還修不修，需要的話他來接", sub: "當天 rebase 解衝突，回完所有意見" },
+    { time: "2026-09-11", status: "warn", text: "milestone 再挪到 3.4.0" },
+    { time: "2026-10-01", text: "kaxil：程式碼沒問題了", sub: "建議改到 return 前才送，PR 描述也要跟著改" },
+    { time: "2026-10-14", text: "合併，排入 3.4.0" },
+  ]}
+/>
 
-最後一輪 kaxil 說程式碼沒問題了，但 PR 描述還寫著舊的 guard。Airflow 是 squash merge，
-描述會變成 commit message，所以描述也要跟著最終行為改。改完隔天就合併了。
+中間很多時間在等：我這種第一次貢獻的人，每次 rebase 之後 CI 都要 maintainer 再核准一次。
+最後一輪的重點是 PR 描述。Airflow 是 squash merge，描述會變成 commit message，
+所以描述還寫著舊的條件就不能合。改完隔天就合併了。
 
 ## 下次會記得的事
 
