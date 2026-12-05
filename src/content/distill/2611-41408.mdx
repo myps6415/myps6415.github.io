@@ -1,0 +1,22 @@
+---
+title: "Xuanming Shang 等 9 人 11 月 30 日在 arXiv 發表論文…"
+description: "Xuanming Shang 等 9 人 11 月 30 日在 arXiv 發表論文，PMM-9B 比零樣本版本高 12.1 分。"
+date: "2026-12-06"
+postSlug: "2611-41408"
+sourceUrl: "https://arxiv.org/abs/2611.41408"
+sourceName: "arxiv.org"
+threadUrl: "https://www.threads.com/@myps6415/post/DgldnkiAU9L"
+channel: "data-engineering"
+---
+
+Xuanming Shang 等 9 人 11 月 30 日在 arXiv 發表論文，PMM-9B 比零樣本版本高 12.1 分。
+
+多數影片記憶系統在寫入時就決定什麼重要，問題還沒問就先壓縮，細節就掉了。PMM 反過來：只寫一次多尺度時間記憶，存帶時間戳的字幕與逐字稿，不整合，與原始畫面對齊。
+
+難處在讀取。單輪檢索撈不到證據，Root 模型改用程式讀，在常駐 Python REPL 跑多輪：跨天過濾紀錄、批次查詢子模型、必要時看原始影格。
+
+零樣本的小模型撐不住，他們把 Qwen3.5-9B 當 Root 訓練，用證據對齊的監督微調加結果獎勵強化學習。
+
+PMM-9B 在五個人記憶與長影片基準贏過所有開源模型與 agent 基線，平均也贏過 GPT-5 和 Gemini 2.5 Pro，在一週的 EgoLifeQA 領先近 20 分。輸入 token 更多的開源基線準確率全都更低，少用的差距至少 16.6 分。
+
+我的判斷是，重點不在又一個記憶框架，而是把取捨從離線成本挪到讀取當下。
