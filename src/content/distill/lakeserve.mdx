@@ -1,0 +1,24 @@
+---
+title: "三百萬筆紐約計程車資料，不下載、不開伺服器，一句 SQL 就算出平均車資"
+description: "三百萬筆紐約計程車資料，不下載、不開伺服器，一句 SQL 就算出平均車資。"
+date: "2026-12-07"
+postSlug: "lakeserve"
+sourceUrl: "https://github.com/contrastdata/lakeserve"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DgoCanTAT7E"
+channel: "data-engineering"
+---
+
+三百萬筆紐約計程車資料，不下載、不開伺服器，一句 SQL 就算出平均車資。
+
+Contrast 開源的 Lakeserve 是 Rust 寫的 Iceberg SQL 伺服器，跑完就退出。lakeserve local -q 直接查本機檔案、S3、網址或標準輸入，支援 Parquet、CSV、JSON。
+
+README 的計程車範例：單人行程 2,188,739 筆、平均 26.21 美元。
+
+要常駐就 lakeserve start，Iceberg 表格存在 ~/.lakeserve，同時服務 Spark 用戶端、網頁介面與 HTTP。
+
+限制也清楚：仍是 preview，設定與磁碟格式可能變；Structured Streaming 與 UDF 未支援，程式碼送到伺服器端會直接報錯。
+
+它是 Sail 的 fork，建在 Apache DataFusion 上。
+
+我的判斷是，重點不在快幾倍，而是查檔案跟查表變成同一個介面。拿來做資料探勘很合適，正式導入再說。
