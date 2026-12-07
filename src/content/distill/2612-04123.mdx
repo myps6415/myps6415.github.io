@@ -1,0 +1,20 @@
+---
+title: "Ortame 與 Navigli 在 EMNLP 2026 主會點出句子編碼器的老毛病…"
+description: "Ortame 與 Navigli 在 EMNLP 2026 主會點出句子編碼器的老毛病：不管句子多複雜，都壓成同一個固定長度向量，這本身就是資訊損失。"
+date: "2026-12-08"
+postSlug: "2612-04123"
+sourceUrl: "https://arxiv.org/abs/2612.04123"
+sourceName: "arxiv.org"
+threadUrl: "https://www.threads.com/@myps6415/post/DgqnNZ7iLu4"
+channel: "data-engineering"
+---
+
+Ortame 與 Navigli 在 EMNLP 2026 主會點出句子編碼器的老毛病：不管句子多複雜，都壓成同一個固定長度向量，這本身就是資訊損失。
+
+他們提出 Atomic Proposition Embeddings（APE），讓模型動態找出句子裡的原子命題，再用大小不一的向量袋裝起來。核心機制從電腦視覺的物件偵測借來 slot 機制，架在編碼器骨幹上，差別在粒度：模型自己決定這個句子該有幾個命題。
+
+訓練用 WikiSplit 的命題拆解版本。APE 在 PAWS-Wiki 與 SNLI 上追平或超越體量大到 15 倍的句子編碼器，沒有任務專屬微調，推理只靠命題層級評分。
+
+他們另提 PropSearch 檢索基準，要求模型從原子命題反推原始句子。APE 在命題層級的對手面前領先，句子越複雜差距越大。消融實驗說明增益來自架構本身，不是資料灌出來的。
+
+做檢索的人值得讀：固定長度向量被迫承載不平均的資訊量，命題層級表示是把負擔攤開的務實做法。15 倍這門檻能否跨領域站住，還得看外部複驗。
