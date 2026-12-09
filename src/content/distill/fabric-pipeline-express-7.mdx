@@ -1,0 +1,18 @@
+---
+title: "四個活動、一個觸發器，就拉起一條完整的貨件追蹤資料管線"
+description: "四個活動、一個觸發器，就拉起一條完整的貨件追蹤資料管線。這個專案示範的是 Fabric 上的事件驅動做法：CSV 檔一放進 OneLake 的 inbox 資料夾，觸發器就自動啟動…"
+date: "2026-12-10"
+postSlug: "fabric-pipeline-express-7"
+sourceUrl: "https://github.com/ArteVisualenVivo/fabric-pipeline-express-7"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DgvwzS4Eng_"
+channel: "data-engineering"
+---
+
+四個活動、一個觸發器，就拉起一條完整的貨件追蹤資料管線。這個專案示範的是 Fabric 上的事件驅動做法：CSV 檔一放進 OneLake 的 inbox 資料夾，觸發器就自動啟動管線。
+
+我覺得最漂亮的是 Upsert。資料寫進 Delta 表時以 shipment_id 當合併鍵，沒見過的 ID 新增、見過的覆蓋。同一個檔案重丟一次，資料表列數不變，也不會長出重複列，手寫 MERGE 與事後去重都能省下。
+
+報表這段也沒偷懶。Python 函式 build_report 接收檔名與列數，從檔名尾巴的數字推出批次時間，回一句自然語言摘要，再由 Teams 活動發到頻道。整條鏈路沒有排程器也沒有輪詢，檔案落地本身就是執行訊號。
+
+限制也寫得清楚：檔名要遵守固定格式，欄位固定六個，status 只認 PREPARE、EXPEDIE、LIVRE、RETARD 四個值，跨區工作區不支援。想抄這套的人，先把自己的命名規則對上再動手。
