@@ -1,0 +1,20 @@
+---
+title: "四個 CSV、兩種模型、一條會自己重跑的鏈"
+description: "四個 CSV、兩種模型、一條會自己重跑的鏈。這個 Dataiku 教學專案把銀行的資料準備一路做到自動評分。"
+date: "2026-12-11"
+postSlug: "dataiku-projet-bancaire-analytics"
+sourceUrl: "https://github.com/datasifaw/dataiku-projet-bancaire-analytics"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DgyVmMPkrYk"
+channel: "data-engineering"
+---
+
+四個 CSV、兩種模型、一條會自己重跑的鏈。這個 Dataiku 教學專案把銀行的資料準備一路做到自動評分。
+
+來源是四個檔案：分行、客戶、帳戶、交易。從 Data Preparation 起步，清掉缺失值與重複列、把欄位定型，四張表接成一張分析資料集，再鋪上 BI 儀表板。
+
+機器學習分兩條線。Classification 回答「這筆交易算不算大額」，Clustering 把客戶依銀行行為切成四群：很活躍、高價值、偶爾光顧、低活躍，分群標籤再往後接到評分。
+
+最值得看的是 Scenario 那段。新資料一落地，就依序重跑資料集更新、recipes、分析資料集、模型評分、儀表板刷新，不必排程也不必手動觸發。銀行的評分最怕資料延遲變成決策延遲，事件觸發比排程更貼合真實節奏。
+
+限制也老實：README 只有教學骨架，沒寫資料量、沒給準確率數字，分群方法與評分門檻怎麼定的也沒交代。想直接上線還得自己補一輪驗證，但整條鏈路的順序與自動化觸發點畫清楚了，參考價值蠻高。
