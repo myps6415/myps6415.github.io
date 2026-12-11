@@ -1,0 +1,20 @@
+---
+title: "Muxi Diao 與 48 位共同作者在 12 月 7 日交出 25 頁報告…"
+description: "Muxi Diao 與 48 位共同作者在 12 月 7 日交出 25 頁報告，主角 CausalViT 是原生因果視覺編碼器：視覺 token 推到百萬級，歷史記憶不隨長度暴增。"
+date: "2026-12-12"
+postSlug: "2612-11463"
+sourceUrl: "https://arxiv.org/abs/2612.11463"
+sourceName: "arxiv.org"
+threadUrl: "https://www.threads.com/@myps6415/post/Dg06YynEm1c"
+channel: "data-engineering"
+---
+
+Muxi Diao 與 48 位共同作者在 12 月 7 日交出 25 頁報告，主角 CausalViT 是原生因果視覺編碼器：視覺 token 推到百萬級，歷史記憶不隨長度暴增。
+
+骨架是 3:1 混合結構，影格內雙向互動、影格間嚴格因果。Kimi Delta Attention 用固定大小的循環狀態傳遞長程脈絡。
+
+訓練分兩段：先 20B 圖文對，再 5B 圖文加 100 萬小時影片文字資料。原文說公平比較下，圖像檢索、圖像理解（+3.40）與凍結編碼器的長影片基準都贏過主流編碼器。
+
+亮點是 PatchSelector：稀疏 token 選取拿掉 60% 到 75% 視覺 token、準確率幾乎不掉，256K context 下 prefill 快 2.23 倍。
+
+百萬 token 加常數記憶，指向直播串流與整小時影片推理。49 位作者跨機構的報告，復現門檻不低，我傾向先走凍結編碼器路徑：看看你的長影片管線記憶體與 prefill 是不是卡在上限。
