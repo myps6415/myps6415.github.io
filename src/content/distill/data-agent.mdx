@@ -1,0 +1,20 @@
+---
+title: "GitHub 上這個新專案 duskly-jpg/data-agent…"
+description: "GitHub 上這個新專案 duskly-jpg/data-agent，擺在第一頁的不是模型名字，是 13 條負樣本。"
+date: "2026-12-13"
+postSlug: "data-agent"
+sourceUrl: "https://github.com/duskly-jpg/data-agent"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/Dg3fL1vkoNO"
+channel: "data-engineering"
+---
+
+GitHub 上這個新專案 duskly-jpg/data-agent，擺在第一頁的不是模型名字，是 13 條負樣本。
+
+它處理的場景很具體：把「上周華東新客 7 日留存」這種自然語言問句編成參數化 SQL 再回結論。底下是 ODS 到 ADS 的四層視圖，所有指標只查 ADS，口徑不散落在各處。
+
+最值得讀的是它的幻覺治理。輸入從來不是 SQL，風險全落在模型輸出端，所以閘門設成 fail-closed：靜態白名單擋掉多語句與 PRAGMA，欄位校驗禁掉 SELECT *，量級門檻直接取自指標定義，留存率必須落在 0 到 1。三個裁判分別查意圖、查口徑、拿結論數字跟結果對帳，三票全過才放行。
+
+失敗案例也寫成測試：DROP、ATTACH、註釋繞過、臆造欄位、留存率寫成 3.5，全部攔下並留下審計紀錄。作者把邊界講白：資料是模擬的，歸因類的開放問題會老實拒答。
+
+最實戰的是它怎麼在 D1 免費額度下，把即時視圖讀放大改成定時物化，單問從幾十萬行降到千行級。
