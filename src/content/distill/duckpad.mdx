@@ -1,0 +1,20 @@
+---
+title: "15 分鐘就能跑出第一條資料管線，Duckpad 的 quickstart 就是這樣"
+description: "15 分鐘就能跑出第一條資料管線，Duckpad 的 quickstart 就是這樣。Duckpad 是免費開源的視覺化資料工具，底層是 DuckDB，介面是一張畫布，每一步都是 …"
+date: "2026-12-15"
+postSlug: "duckpad"
+sourceUrl: "https://github.com/hugues31/duckpad"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/Dg8ozJIAbWs"
+channel: "data-engineering"
+---
+
+15 分鐘就能跑出第一條資料管線，Duckpad 的 quickstart 就是這樣。Duckpad 是免費開源的視覺化資料工具，底層是 DuckDB，介面是一張畫布，每一步都是 SQL 或 Python 類別，可以讀可以改，也能打開結果表來看。
+
+沒有雲端、沒有註冊、沒有付費版本，MIT 授權，不跑遙測。資料可以是 CSV、Parquet、JSON，也能接 PostgreSQL 或 S3。
+
+節點可以自己寫：SQL 節點用註解宣告輸入、參數、輸出和測試，Python 節點是有型別屬性的類別，貼進去就能用。壞掉的列會被資料測試擋下來。每次儲存就是一個 Git commit，改完逐節點比較再跑。
+
+限制也講清楚：運算跑在單機上，不是叢集架構；管線是批次不是串流；圖表只是輔助說明，不是 BI 工具。專案還年輕，破壞性更新可能要重開新環境，升級前先看 release notes。
+
+靠手寫 SQL 腳本接資料清理流程的話，值得花 15 分鐘試一次，點一個數字就追回來源，能省掉太多對數的時間。
