@@ -1,0 +1,18 @@
+---
+title: "五位 Netflix 工程師把 AI agent 關進沙箱…"
+description: "五位 Netflix 工程師把 AI agent 關進沙箱，最後卻放棄自己原本的政策設計，把權力交回平台。"
+date: "2026-12-18"
+postSlug: "isolating-observing-and-controlling-ai-agents-c8f6e4c505e7"
+sourceUrl: "https://netflixtechblog.com/isolating-observing-and-controlling-ai-agents-c8f6e4c505e7"
+sourceName: "netflixtechblog.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DhEXKCVASOz"
+channel: "data-engineering"
+---
+
+五位 Netflix 工程師把 AI agent 關進沙箱，最後卻放棄自己原本的政策設計，把權力交回平台。
+
+沙箱用 bubblewrap 與 seatbelt 拉出獨立環境，agent 行程開在裡面，外層留 MITM proxy 攔流量，管理伺服器下發政策。agent 拿不到憑證，由 proxy 掛上專屬身分。
+
+管理才是難題。learn mode 觀察數週把存取收斂成 deny by default，例外走動態核准，結果產能被核准打斷，有效政策淪為愈滾愈大的 allowlist。改推 zones 也一樣模糊，agent 升權用得不一致，機制最後在規模上被放棄。政策於是從各團隊收回平台，活動集中收集，風險浮現時一次全體強制，不必等每個 owner 動手。
+
+現成方案也評估過：harness 自帶沙箱跟 harness 綁死、沒接上自家驗證授權；開源框架架構相似但不夠成熟。接下來是更嚴格的 VM 隔離，SSH 預設被拒的工作流則讓使用者 opt out 再回報原因，一個個把覆蓋率補回來。
