@@ -1,0 +1,16 @@
+---
+title: "這個專案的 README 開頭就說，Unity Catalog 是給資料…"
+description: "這個專案的 README 開頭就說，Unity Catalog 是給資料、AI 與 agent 用的通用治理與本體平台，授權 Apache 2.0。它是 LF AI & Data …"
+date: "2026-12-20"
+postSlug: "unitycatalog"
+sourceUrl: "https://github.com/unitycatalog/unitycatalog"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DhJgv7hgQbi"
+channel: "data-engineering"
+---
+
+這個專案的 README 開頭就說，Unity Catalog 是給資料、AI 與 agent 用的通用治理與本體平台，授權 Apache 2.0。它是 LF AI &amp; Data Foundation 底下的沙箱專案，API 還在演進，README 自己就寫明別假設穩定。
+
+最有看頭的是 Unity Ontology，一層給 agent 用的受治理情境層。業務定義寫成 Pages 走草稿審核，wiki 與術語表同步成 Snippets 再升級成正式頁面。回給 agent 的內容都先過濾權限，內建 MCP 端點提供 ontology_search 等工具。
+
+格式支援 Delta Lake、Iceberg 等主流格式，DuckDB 1.0 就能直接連進來查。我覺得聰明的是相容性做在前面，Hive metastore 跟 Iceberg REST catalog API 都對得上，治理平台最怕自成一格。完整 Ontology 要等 1.0，先在本地跑伺服器看。
