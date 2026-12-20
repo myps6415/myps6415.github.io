@@ -1,0 +1,20 @@
+---
+title: "DataRanger 的 README 第一句就自己踩煞車…"
+description: "DataRanger 的 README 第一句就自己踩煞車：這是合成 benchmark，不是正式環境結果，這個 agent 靠模板不是語言模型，對上的 0.56% 失誤率是照 1…"
+date: "2026-12-21"
+postSlug: "dataranger"
+sourceUrl: "https://github.com/akshaysharma1088/dataranger"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DhMFi5JE558"
+channel: "data-engineering"
+---
+
+DataRanger 的 README 第一句就自己踩煞車：這是合成 benchmark，不是正式環境結果，這個 agent 靠模板不是語言模型，對上的 0.56% 失誤率是照 1% 目標校準的。
+
+壞掉的資料不只被喊一聲，它真的會動手修，先在副本驗證，跟來源控制總額對得上才套用，而且永遠另存新版本，不覆寫原表。
+
+demo 裡的一幕：某個 channel 的金額被除以 100 才是對的，只套一個 channel 時與來源完全相符，套到全部 channel 就留下 99% 落差。
+
+比 0.56% 更有用的是它承認的限制。單靠列數與總額，兩筆資料對調數值查不出來，因為加總一樣。作者加了 hash_total，只要任一行的 key 或金額不同，雜湊就對不上，這種修正會丟給人而不自動套用。
+
+想試就 pip install dataranger 再 dataranger demo，本地幾秒跑完。上線前先用 totals 從落地表建控制總額，那個總額的獨立程度決定巡邏能證明到什麼。
