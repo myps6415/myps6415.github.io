@@ -1,0 +1,22 @@
+---
+title: "Knolo 6.2.7 的核心套件只做一件事：把 agent 的知識打包成自己就能驗證的檔案"
+description: "Knolo 6.2.7 的核心套件只做一件事：把 agent 的知識打包成自己就能驗證的檔案。"
+date: "2026-12-22"
+postSlug: "knolo-core"
+sourceUrl: "https://github.com/HiveForensics-AI/knolo-core"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DhOqVslk2-y"
+channel: "data-engineering"
+---
+
+Knolo 6.2.7 的核心套件只做一件事：把 agent 的知識打包成自己就能驗證的檔案。
+
+某個 agent 把知識打包成 Knowledge Image，另一個 agent 在自己機器上掛載它，用 digest 當 pin 固定住。查詢後回傳 receipt id 和 state root，收據留在跑查詢的那台機器上。
+
+Knolo 不呼叫模型，也不跑 agent。模型歸宿主，Knolo 只管位元組、roots 與驗證。
+
+我最想推薦的是 KAR。它不給排序過的段落，而是依宣告的 plan 取出評估命題所需的最小證據集，支持、反對、限定與權威都照 plan 保持型別。coverage report 會說明哪些證據需求已滿足、哪些是缺口。
+
+SATISFIED 只代表證據需求被滿足，不代表命題為真。
+
+想試就從 examples/kar-v6 開始，先看 V4 遷移發出的收據，裡面有來源 digest、目的 root 與身分對應。
