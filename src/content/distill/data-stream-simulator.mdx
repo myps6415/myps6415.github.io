@@ -1,0 +1,22 @@
+---
+title: "9 個產業模板、35 種以上擬真假資料、還附一份標準答案…"
+description: "9 個產業模板、35 種以上擬真假資料、還附一份標準答案，這套 DataSim 讓你在家就能演練故障。"
+date: "2026-12-23"
+postSlug: "data-stream-simulator"
+sourceUrl: "https://github.com/AravindSp01/Data-Stream-Simulator"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DhRPIoukwBf"
+channel: "data-engineering"
+---
+
+9 個產業模板、35 種以上擬真假資料、還附一份標準答案，這套 DataSim 讓你在家就能演練故障。
+
+DataSim 是開源的視覺化資料模擬平台。在節點畫布上拖出資料如何出生與流動，它就生成互相關聯的合成資料，寫進 Kafka、檔案、PostgreSQL 與 DuckDB，跑在本地 Docker，可離線運作。
+
+引擎用 Rust，介面是 React 與 React Flow，節點發光、邊會動畫，點一條邊就能看到上面的記錄。
+
+最值錢的是它的學習設計：注入的故障，重複值、延遲、缺值，都記在 outputs/_answer_key/ 裡附上記錄 ID 與原始值，跑完拿答案卷就能替管線打分；也能排程讓 Kafka 中途倒機，看消費者怎麼反應。
+
+9 個模板涵蓋電商、銀行到製造等場景，建置約 3 到 6 分鐘。每次執行會凍結專案與亂數種子的快照，Re-run 結果完全一致。
+
+我的判斷是：接手陌生管線時，你缺的不是文件，而是能重跑的故障現場。先跑模板，再把答案卷當驗收基準。
