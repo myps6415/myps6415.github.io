@@ -1,0 +1,16 @@
+---
+title: "opendatalab 的 MinerU 推到 4.5 版…"
+description: "opendatalab 的 MinerU 推到 4.5 版，標準層在 OmniDocBench 1.6 拿到 95.71 分，Real5 95.07、Wild 91.85，都贏過 …"
+date: "2026-12-28"
+postSlug: "mineru"
+sourceUrl: "https://github.com/opendatalab/MinerU"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DheHG_3n1Ef"
+channel: "data-engineering"
+---
+
+opendatalab 的 MinerU 推到 4.5 版，標準層在 OmniDocBench 1.6 拿到 95.71 分，Real5 95.07、Wild 91.85，都贏過 PaddleOCR-VL-1.8。掃描歪斜、透視變形、超長超寬文件它會自己校正。basic 層模型只有一半大，小模型包約 400MB，Windows/Linux 的 ONNX GPU 比 4.4 快約 3 倍，核心 wheel 從 3.8MB 瘦到 1.1MB。
+
+我比較在意的不是分數，是它把「答案要附上頁碼」變成預設流程：agent 幾頁一組讀長文件，比對表格與公式，把出處記在每個結論後面。續讀就用 parse 回傳的 page_range 與 after，不必硬吞整份。對要把大量 PDF 餵進管線的團隊，這個能力比跑分更實用，解析錯了還得回頭人工核。
+
+Python 3.11 到 3.14 裝個 4.x 穩定版，拿手頭最難啃的那份 PDF 跑一次，再決定要不要往下挖。
