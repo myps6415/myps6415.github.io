@@ -1,0 +1,20 @@
+---
+title: "同一台筆電、同一批 TPC-H 查詢，Spark 4.2.0 要 2,675 秒…"
+description: "同一台筆電、同一批 TPC-H 查詢，Spark 4.2.0 要 2,675 秒，Krishiv 只花 228 秒。"
+date: "2026-12-30"
+postSlug: "krishiv-engine"
+sourceUrl: "https://github.com/KrishivAI/krishiv-engine"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/DhjQswbD-_d"
+channel: "data-engineering"
+---
+
+同一台筆電、同一批 TPC-H 查詢，Spark 4.2.0 要 2,675 秒，Krishiv 只花 228 秒。
+
+Krishiv 是 Rust 寫的 Spark 替代品，核心是向量化的執行引擎，以 Arrow 為資料交換格式。作者的說法是，既有 PySpark 與 Spark SQL 程式碼原封不動指過去，不必改寫一行就能跑。
+
+0.3.2 版能直接 pip install 跑在 Python 行程內，也能起 krishiv server，附網頁主控台。
+
+我不會急著把它當 Spark 替身。README 自己寫了，API 在 1.0 前還可能改，那個 10.4 倍也標明未稽核，不能拿去跟公開成績相比。串流與分散式執行排在 0.4 之後，現在能用的只有批次與單機。
+
+我的看法是，資料量不大、Spark 用得重的團隊最划算。與其看官方跑分，先拿自己的筆電跑一輪，看真實 Parquet 上還快不快，那個數字才有意義。
