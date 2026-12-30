@@ -1,0 +1,20 @@
+---
+title: "115 個真實 kernel 遷移任務、10 個前沿模型，結果是：跑起來不難，跑得夠快很難"
+description: "115 個真實 kernel 遷移任務、10 個前沿模型，結果是：跑起來不難，跑得夠快很難。"
+date: "2026-12-31"
+postSlug: "2612-44332"
+sourceUrl: "https://arxiv.org/abs/2612.44332"
+sourceName: "arxiv.org"
+threadUrl: "https://www.threads.com/@myps6415/post/Dhl1fctE7OG"
+channel: "data-engineering"
+---
+
+115 個真實 kernel 遷移任務、10 個前沿模型，結果是：跑起來不難，跑得夠快很難。
+
+C2A-Kernel-Bench 把考場搬到 Huawei Ascend 910B3 NPU 上。NVIDIA 的統一 SIMT 執行模型要改寫成 Da Vinci 架構的解耦矩陣與向量流水線。作者稱這種固定預算內反覆 profiling 改寫的過程為 Continuous Kernel Evolution。
+
+四個表現最好的 agent，第一次拿到通過測試的實作，中位數只花掉預算的 10% 到 23%，之後還能再榨出 2.41 倍到 4.05 倍的加速。
+
+耐嚼的是另一個細節：這幾個 agent 通過率都落在 91% 到 97% 之間，分數看不出高下，最終 kernel 的效能卻差很遠。
+
+我的解讀是，功能正確只是起跑線。真正能用的遷移 agent，得在剩下時間裡持續吃硬體回饋、持續改，而不是想一次寫對。正在做晶片轉換的團隊，這筆預算怎麼切，可能比選模型更關鍵。
