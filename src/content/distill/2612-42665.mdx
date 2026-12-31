@@ -1,0 +1,18 @@
+---
+title: "Hoang-Nhat Nguyen 團隊的 FileMem…"
+description: "Hoang-Nhat Nguyen 團隊的 FileMem，讓 AI 讀個人檔案的檢索 F1 從 35.3 拉高到 65.6，接近對手 ChatGPT Desktop 的兩倍。"
+date: "2027-01-01"
+postSlug: "2612-42665"
+sourceUrl: "https://arxiv.org/abs/2612.42665"
+sourceName: "arxiv.org"
+threadUrl: "https://www.threads.com/@myps6415/post/DhoaSV0k9j8"
+channel: "data-engineering"
+---
+
+Hoang-Nhat Nguyen 團隊的 FileMem，讓 AI 讀個人檔案的檢索 F1 從 35.3 拉高到 65.6，接近對手 ChatGPT Desktop 的兩倍。
+
+同一份檔案，檢索摘要可能夠用，回答具體問題時關鍵細節卻早被抹掉。作者把這個落差稱為 level-of-detail gap，解法是分層存放觀察，每條主張先判斷適用嗎、內容支撐嗎；證據不足就在成本上限內回頭讀原始片段。
+
+在 HippoCamp 基準上，以 Qwen3.8-27B 取得 65.6 File F1 與 61.4% 答案正確率，勝過所有研究基線。跟記憶體 baseline 相比，無根據主張比率從 11.7% 降到 4.9%；觀察重用讓媒體密集問答序列的感知等待時間少了 26.7%。
+
+我的判斷是，多存一份還沒被問到的細節，其實決定系統敢不敢講硬話。無根據主張掉一半以下才是能跟主管談的那一頁。成本上限訂太緊，模型就停在摘要層，出漂亮但沒根據的答案。
