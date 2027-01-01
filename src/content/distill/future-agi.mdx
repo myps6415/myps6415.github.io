@@ -1,0 +1,20 @@
+---
+title: "模型再強，也不知道上週哪幾個回答是錯的"
+description: "模型再強，也不知道上週哪幾個回答是錯的。Future AGI 把 agent 的執行紀錄、評測與模擬串成 5 步迴圈。"
+date: "2027-01-02"
+postSlug: "future-agi"
+sourceUrl: "https://github.com/future-agi/future-agi"
+sourceName: "github.com"
+threadUrl: "https://www.threads.com/@myps6415/post/Dhq_FUJkza4"
+channel: "data-engineering"
+---
+
+模型再強，也不知道上週哪幾個回答是錯的。Future AGI 把 agent 的執行紀錄、評測與模擬串成 5 步迴圈。
+
+追蹤層建在 OpenTelemetry 上，50 多個框架有現成自動追蹤，Python 用 fi-instrument 啟動即可。評測內建 130 多項，幻覺、groundedness 都有人盯著。
+
+第三步最特別：它讀你的 agent，蓋一個測試世界，信箱、日曆也複製出來，Postgres、Redis、MinIO 備齊。模擬使用者帶人設進場，一次最多 1,000 個情境、每個重跑 20 次，每次呼叫都照世界真實狀態打分。
+
+Epoch 找出修好失敗的改法，gateway 與 guardrails 守住線上流量。自架門檻寫得實在：2 vCPU、4 GB 記憶體，映像約 800 MB，遷移 10 到 15 分鐘。
+
+我覺得價值不在評測本身，而在評測和上線共用同一份 trace。評測只在回歸才跑，錯漏就會在半夜被叫醒。
